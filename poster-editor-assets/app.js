@@ -15,6 +15,7 @@ measureLayer.style.cssText='position:fixed;left:0;top:0;visibility:hidden;pointe
 document.body.append(measureLayer);
 const lastLayerFit=new WeakMap(),frameMasks=new WeakMap();
 function fitMobileLayer(el){
+  if(el===framedLayer){if(el.classList.contains('selected')&&selectionKey(el)===frameKey)return;clearFocusFrame();}
   if(!compactCanvas.matches||!el.isConnected||!el.offsetWidth||!el.offsetHeight)return;
   const photo=el.querySelector(':scope > img');
   if(photo){
@@ -139,7 +140,75 @@ function addHandles(el){
   el.appendChild(r);
 }
 
+// Trim excess space only in the mobile selection. Never serialize the preview.
+const focusFrame=document.createElement('style');
+document.head.append(focusFrame);
+let framedLayer=null,frameShift=0,frameKey='';
+function selectionKey(el){return [el.dataset.text,el.style.font,el.style.fontSize,el.style.fontFamily,el.style.fontWeight,el.style.lineHeight,el.style.textAlign,el.style.width,el.style.height,el.style.transform].join('|');}
+function clearFocusFrame(){
+  if(framedLayer)focusFrame.textContent='';
+  framedLayer=null;frameShift=0;
+}
+function focusMobileText(el){
+  clearFocusFrame();
+  if(!compactCanvas.matches||!el?.matches('.element.text')||!el.dataset.text||
+     el.dataset.locked==='1'||el.querySelector('input,textarea,img')||!el.offsetWidth)return;
+  const s=getComputedStyle(el),px=v=>parseFloat(v)||0;
+  if(s.transform!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)'||
+     s.backgroundImage!=='none'||s.display!=='block'||px(s.marginLeft))return;
+  const node=[...el.childNodes].find(n=>n.nodeType===3&&n.nodeValue.trim());
+  if(!node||node.nodeValue!==el.dataset.text)return;
+  const scale=stage.getBoundingClientRect().width/stage.offsetWidth;
+  if(!scale)return;
+  const range=document.createRange();range.selectNodeContents(node);
+  const lines=Array.from(range.getClientRects()).filter(r=>r.width>0);
+  if(!lines.length)return;
+  const w=el.offsetWidth,h=el.offsetHeight;
+  const line=px(s.lineHeight)||px(s.fontSize)*1.25;
+  const horizontal=w-el.clientWidth+px(s.paddingLeft)+px(s.paddingRight);
+  const vertical=h-el.clientHeight+px(s.paddingTop)+px(s.paddingBottom);
+  const required=Math.ceil(lines.length*line+vertical+2);
+  const height=h>required+Math.max(10,line*.42)?Math.min(h,Math.max(required,25)):h;
+  const wanted=Math.ceil(Math.max(...lines.map(r=>r.width))/scale+horizontal+6);
+  const width=lines.length===1&&w>wanted+20?Math.min(w,Math.max(38,wanted)):w;
+  if(width===w&&height===h)return;
+  frameShift=s.textAlign==='center'?(w-width)/2:['right','end'].includes(s.textAlign)?w-width:0;
+  framedLayer=el;frameKey=selectionKey(el);
+  focusFrame.textContent='@media(max-width:900px),(pointer:coarse){#stage .element.text.selected:not(:has(textarea,input)){width:'+width+'px!important;height:'+height+'px!important;margin-left:'+frameShift+'px!important}}';
+  if(range.getClientRects().length>lines.length||el.scrollHeight>el.clientHeight+2&&el.clientHeight<required-3)clearFocusFrame();
+}
+compactCanvas.addEventListener('change',clearFocusFrame);
+function mountCompactControls(){
+  const row=document.querySelector('#studioSelectionBar>div:first-child'),arrows=document.getElementById('studioMobileNudge');
+  if(!row||!arrows||document.getElementById('studioNudgeToggle'))return;
+  const button=document.createElement('button');
+  button.id='studioNudgeToggle';button.type='button';
+  button.setAttribute('aria-controls','studioMobileNudge');
+  let folded=false;
+  function display(){
+    document.body.classList.toggle('studio-nudge-folded',folded);
+    button.setAttribute('aria-expanded',String(!folded));
+    button.textContent=folded?'तीर दिखाएँ':'तीर छिपाएँ';
+  }
+  button.onclick=()=>{folded=!folded;display();window.dispatchEvent(new Event('resize'));};
+  row.append(button);display();
+}
+addEventListener('load',mountCompactControls);
+document.addEventListener('DOMContentLoaded',mountCompactControls);
+resizeCSS.textContent+=`
+#studioNudgeToggle{display:none!important}
+@media(max-width:900px){
+body.studio-mobile-layout.studio-home-dismissed .workspace #studioSelectionBar{padding:2px 4px!important;gap:2px!important}
+body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar>div:first-child{min-width:0;align-items:center!important;flex-wrap:nowrap!important}
+body.studio-mobile-layout #studioSelectionBar>div:first-child small{display:none!important}
+body.studio-mobile-layout #studioSelectionName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar #studioNudgeToggle{display:block!important;flex:0 0 auto!important;min-height:25px!important;height:25px!important;min-width:0!important;width:auto!important;margin:0 0 0 auto!important;padding:0 7px!important;font-size:12px!important;line-height:1.2!important}
+body.studio-mobile-layout.studio-home-dismissed.studio-nudge-folded #studioMobileNudge:not([hidden]){display:none!important}
+body.studio-mobile-layout.studio-home-dismissed .workspace:has(#studioSelectionBar){gap:2px!important;padding-block:3px!important}
+}`;
+
 function select(el){
+  clearFocusFrame();
 
   document.querySelectorAll('.element')
     .forEach(x=>x.classList.remove('selected'));
@@ -149,6 +218,8 @@ function select(el){
   if(el){
 
     el.classList.add('selected');
+    fitMobileLayer(el);
+    focusMobileText(el);
     updateResizeTargets(el);
 
     if($('#textValue'))
@@ -352,11 +423,11 @@ function wire(el){
       if(e.button!==0||e.isPrimary===false||el.dataset.locked==='1')return;
       e.stopPropagation();e.preventDefault();el.querySelector('.inline-text-input')?.blur();select(el);
       const id=e.pointerId,d=h.dataset.dir,sx=e.clientX,sy=e.clientY,
-        L=parseFloat(el.style.left)||0,T=parseFloat(el.style.top)||0,W=el.offsetWidth,H=el.offsetHeight,
+        L=(parseFloat(el.style.left)||0)+(el===framedLayer?frameShift:0),T=parseFloat(el.style.top)||0,W=el.offsetWidth,H=el.offsetHeight,
         box=stage.getBoundingClientRect(),fx=stage.offsetWidth/box.width,fy=stage.offsetHeight/box.height,fontSize=parseFloat(getComputedStyle(el).fontSize)||16;
       let moved=false;try{h.setPointerCapture(id)}catch(_){}
       function mv(ev){if(ev.pointerId!==id)return;ev.preventDefault();const dx=(ev.clientX-sx)*fx,dy=(ev.clientY-sy)*fy;
-        if(!moved){if(Math.hypot(dx,dy)<2)return;snap();moved=true;}
+        if(!moved){if(Math.hypot(dx,dy)<2)return;snap();clearFocusFrame();moved=true;}
         let nW=W,nH=H,nL=L,nT=T;
         if(d.includes('e'))nW=Math.max(30,W+dx);if(d.includes('s'))nH=Math.max(25,H+dy);
         if(d.includes('w')){nW=Math.max(30,W-dx);nL=L+W-nW;}if(d.includes('n')){nH=Math.max(25,H-dy);nT=T+H-nH;}
