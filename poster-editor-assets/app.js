@@ -84,15 +84,17 @@ document.fonts?.addEventListener('loadingdone',refitStage);
 compactCanvas.addEventListener('change',refitStage);
 stage.addEventListener('load',e=>queueFit(e.target.closest('.element')),true);
 refitStage();
-resizeCSS.textContent+=`
+resizeCSS.textContent+=`@layer studioPhoneNavigation {
+
 @media(max-width:600px){
- body.studio-mobile-layout #studioMobilePageNav.has-creative-library{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1px!important;padding:0!important;align-items:center!important}
- body.studio-mobile-layout #studioMobilePageNav.has-creative-library:is(#studioMobilePageNav)>:is(button,a){box-sizing:border-box!important;width:100%!important;min-width:0!important;margin:0!important;padding:0!important;font-size:0!important;display:flex!important;justify-content:center!important;align-items:center!important;min-height:40px!important}
+ body.studio-mobile-layout #studioMobilePageNav.has-creative-library{display:grid!important;box-sizing:border-box!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1px!important;padding:0!important;align-items:center!important}
+ body.studio-mobile-layout #studioMobilePageNav.has-creative-library:is(#studioMobilePageNav)>:is(button,a){box-sizing:border-box!important;width:100%!important;min-width:0!important;margin:0!important;padding:0!important;font-size:0!important;letter-spacing:0!important;overflow:hidden!important;display:flex!important;justify-content:center!important;align-items:center!important;min-height:40px!important}
  body.studio-mobile-layout #studioMobilePageNav.has-creative-library>:is(button,a)::before{font:bold clamp(10px,3vw,13px)/1.15 system-ui!important;white-space:nowrap}
  #studioMobilePageNav #studioMobileTemplates::before{content:"डिज़ाइन"!important}
  #studioMobilePageNav #studioCreativeOpen::before{content:"तत्व"!important}
  #studioMobilePageNav #studioMobileCreate::before{content:"बनाएँ"!important}
  #studioMobilePageNav.has-creative-library>a::before{content:"Video"!important}
+}
 }
 
 @media(max-width:900px),(pointer:coarse){
