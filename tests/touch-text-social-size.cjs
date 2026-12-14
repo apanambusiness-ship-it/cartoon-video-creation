@@ -26,11 +26,17 @@ for(const [width,entry] of [[360,'index.html'],[390,'poster-editor.html'],[1280,
  const panel=await page.locator('#studioFloatingText').boundingBox(),head=await page.locator('.floating-text-handle').boundingBox();await drag(head.x+40,head.y+head.height/2,-45,24);const moved=await page.locator('#studioFloatingText').boundingBox();assert(moved.x<panel.x-20&&moved.y>panel.y+5,'Phonetic panel drags with finger or mouse');assert(moved.x>=0&&moved.x+moved.width<=width+1,'Panel remains on screen');
  const savedText=await page.locator('#stage .element.text').first().getAttribute('data-text');await page.evaluate(()=>APANAM_PROJECT.save());await page.reload();await page.evaluate(()=>document.body.classList.add("studio-home-dismissed"));await page.waitForFunction(()=>!!window.APANAM_FLOATING_TEXT&&document.querySelector('#stage .element.text'));assert.equal(await page.locator('#stage .element.text').first().getAttribute('data-text'),savedText);assert.equal(await page.locator('#stage .element.text').first().getAttribute('data-shadow-blur'),'4');
  await restore();await page.locator('#studioPosterSize').click();assert(await page.locator('#studioPosterSizeDialog').evaluate(e=>e.matches(':modal')),'Visible platform size option');if(mobile){
-   await page.locator('#studioSocialMobileChoice').tap();
+   const picker=page.locator('#studioSocialMobilePicker'),choice=page.locator('#studioSocialMobileChoice');
+   const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   await settle();
+   if(!await picker.evaluate(e=>e.open))await choice.tap();
+   await settle();
+   console.log('Picker',width,await picker.evaluate(e=>[e.open,e.closest('dialog').open,e.getBoundingClientRect().height,document.activeElement.id]));
+   await page.locator('#studioSocialMobilePicker[open]').waitFor({state:'visible',timeout:3500});
    const group=page.locator('#studioSocialMobileOptions details[data-platform="instagram"]');
    const story=group.locator('button[data-format="instagram-story"]');
-   if(!await story.isVisible())await group.locator('summary').tap();
-   await story.tap();
+   if(!await group.evaluate(e=>e.open))await group.locator('summary').tap({timeout:4000});await settle();
+   await story.tap({timeout:4500});
  }else await page.locator('#studioSocialFormat').selectOption('instagram-story');await page.locator('#studioSocialApply').click();assert.deepEqual(await page.evaluate(()=>[+document.getElementById('cw').value,+document.getElementById('ch').value]),[1080,1920]);
  for(const id of ['instagram-square','instagram-portrait','whatsapp-status','facebook-post','youtube-thumbnail','linkedin-post']){
   await restore();const before=await page.evaluate(()=>APANAM_PROJECT.snapshot());await page.evaluate(id=>{const p=APANAM_SOCIAL_SIZE.presets.find(p=>p[0]===id);APANAM_SOCIAL_SIZE.apply(p[2],p[3]);},id);
