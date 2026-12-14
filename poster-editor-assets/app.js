@@ -84,17 +84,12 @@ document.fonts?.addEventListener('loadingdone',refitStage);
 compactCanvas.addEventListener('change',refitStage);
 stage.addEventListener('load',e=>queueFit(e.target.closest('.element')),true);
 refitStage();
-resizeCSS.textContent+=`@layer studioPhoneNavigation {
-
-@media(max-width:600px){
- body.studio-mobile-layout #studioMobilePageNav.has-creative-library{display:grid!important;box-sizing:border-box!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1px!important;padding:0!important;align-items:center!important}
- body.studio-mobile-layout #studioMobilePageNav.has-creative-library:is(#studioMobilePageNav)>:is(button,a){box-sizing:border-box!important;width:100%!important;min-width:0!important;margin:0!important;padding:0!important;font-size:0!important;letter-spacing:0!important;overflow:hidden!important;display:flex!important;justify-content:center!important;align-items:center!important;min-height:40px!important}
+resizeCSS.textContent+=`@media(max-width:600px){
  body.studio-mobile-layout #studioMobilePageNav.has-creative-library>:is(button,a)::before{font:bold clamp(10px,3vw,13px)/1.15 system-ui!important;white-space:nowrap}
  #studioMobilePageNav #studioMobileTemplates::before{content:"डिज़ाइन"!important}
  #studioMobilePageNav #studioCreativeOpen::before{content:"तत्व"!important}
  #studioMobilePageNav #studioMobileCreate::before{content:"बनाएँ"!important}
  #studioMobilePageNav.has-creative-library>a::before{content:"Video"!important}
-}
 }
 
 @media(max-width:900px),(pointer:coarse){
@@ -190,6 +185,36 @@ function focusMobileText(el){
   if(range.getClientRects().length>lines.length||el.scrollHeight>el.clientHeight+2&&el.clientHeight<required-3)clearFocusFrame();
 }
 compactCanvas.addEventListener('change',clearFocusFrame);
+
+function bindPhoneNav(){
+ const nav=document.getElementById('studioMobilePageNav');
+ if(!nav)return;
+ const small=matchMedia('(max-width:600px)');
+ const saved=new Map();
+ function apply(el,rules){
+   if(!saved.has(el))saved.set(el,new Map());
+   const old=saved.get(el);
+   for(const [key,value] of Object.entries(rules)){
+     if(!old.has(key))old.set(key,[el.style.getPropertyValue(key),el.style.getPropertyPriority(key)]);
+     el.style.setProperty(key,value,'important');
+   }
+ }
+ function layout(){
+   if(!small.matches){
+     for(const [el,old] of saved)for(const [key,args] of old)el.style.setProperty(key,...args);
+     saved.clear();return;
+   }
+   apply(nav,{display:'grid','grid-template-columns':'repeat('+nav.children.length+',minmax(0,1fr))',gap:'1px',padding:'0','box-sizing':'border-box','align-items':'center'});
+   for(const item of nav.children){
+     if(!item.hasAttribute('aria-label'))item.setAttribute('aria-label',item.textContent.trim());
+     apply(item,{display:'flex','box-sizing':'border-box','min-width':'0',width:'100%',margin:'0',padding:'0','font-size':'0','justify-content':'center','align-items':'center','min-height':'40px',overflow:'hidden'});
+   }
+ }
+ new MutationObserver(layout).observe(nav,{childList:true});
+ small.addEventListener('change',layout);layout();
+}
+addEventListener('load',bindPhoneNav);
+
 function mountCompactControls(){
   const row=document.querySelector('#studioSelectionBar>div:first-child'),arrows=document.getElementById('studioMobileNudge');
   if(!row||!arrows||document.getElementById('studioNudgeToggle'))return;
@@ -222,7 +247,7 @@ body.studio-mobile-layout.studio-home-dismissed .workspace #studioSelectionBar{p
 body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar>div:first-child{min-width:0;align-items:center!important;flex-wrap:nowrap!important}
 body.studio-mobile-layout #studioSelectionBar>div:first-child small{display:none!important}
 body.studio-mobile-layout #studioSelectionName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar #studioNudgeToggle{display:block!important;flex:0 0 auto!important;min-height:34px!important;height:34px!important;min-width:0!important;width:auto!important;margin:0 0 0 auto!important;padding:0 7px!important;font-size:12px!important;line-height:1.2!important}
+body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar #studioNudgeToggle{display:block!important;flex:0 0 auto!important;min-height:29px!important;height:29px!important;min-width:0!important;width:auto!important;margin:0 0 0 auto!important;padding:0 7px!important;font-size:12px!important;line-height:1.2!important}
 body.studio-mobile-layout.studio-home-dismissed.studio-nudge-folded #studioMobileNudge:not([hidden]){display:none!important}
 body.studio-mobile-layout.studio-home-dismissed .workspace:has(#studioSelectionBar){gap:2px!important;padding-block:3px!important}
 }`;
