@@ -7,6 +7,98 @@ let selected=null,z=1,history=[],redo=[];
 const resizeCSS=document.createElement('style');
 resizeCSS.textContent=`#stage .element>.handle{width:var(--resize-hit,14px)!important;height:var(--resize-hit,14px)!important;margin:0!important;transform:translate(-50%,-50%);border:0!important;background:transparent!important;z-index:30;touch-action:none}#stage .element>.handle::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--resize-dot,10px);height:var(--resize-dot,10px);border:var(--resize-border,2px) solid #6d28d9;border-radius:50%;background:#fff;box-sizing:border-box;pointer-events:none}#stage .handle.nw{left:0;top:0;right:auto;bottom:auto}#stage .handle.n{left:50%;top:0;right:auto;bottom:auto}#stage .handle.ne{left:100%;top:0;right:auto;bottom:auto}#stage .handle.e{left:100%;top:50%;right:auto;bottom:auto}#stage .handle.se{left:100%;top:100%;right:auto;bottom:auto}#stage .handle.s{left:50%;top:100%;right:auto;bottom:auto}#stage .handle.sw{left:0;top:100%;right:auto;bottom:auto}#stage .handle.w{left:0;top:50%;right:auto;bottom:auto}#stage .handle:before{display:none!important}#stage .inline-text-input{z-index:10!important}@media(pointer:coarse){#stage .element>.handle.n,#stage .element>.handle.s,#stage .element>.handle.e,#stage .element>.handle.w{display:none!important}}`;
 document.head.append(resizeCSS);
+// Fit the actual wrapped text, excluding the editor handles from measurement.
+const compactCanvas=matchMedia('(max-width: 900px), (pointer: coarse)');
+const measureLayer=document.createElement('div');
+measureLayer.setAttribute('aria-hidden','true');
+measureLayer.style.cssText='position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;z-index:-1;box-sizing:content-box;padding:0;border:0;margin:0;min-height:0;height:auto;max-width:none;white-space:pre-wrap;overflow-wrap:normal;word-break:normal;contain:layout style;transform:none';
+document.body.append(measureLayer);
+const lastLayerFit=new WeakMap(),frameMasks=new WeakMap();
+function fitMobileLayer(el){
+  if(!compactCanvas.matches||!el.isConnected||!el.offsetWidth||!el.offsetHeight)return;
+  const photo=el.querySelector(':scope > img');
+  if(photo){
+    // A mask stays on the image only. Crop paths and selection handles remain independent.
+    const z=Number(el.dataset.imgZoom)||1,x=Number(el.dataset.imgX)||0,y=Number(el.dataset.imgY)||0;
+    if((z!==1||x||y)&&z>0){
+      const w=photo.offsetWidth,h=photo.offsetHeight;
+      if(!w||!h)return;
+      const mask='linear-gradient(black,black) '+((w-w/z)/2-x/z)+'px '+((h-h/z)/2-y/z)+'px / '+w/z+'px '+h/z+'px no-repeat';
+      if(frameMasks.get(photo)!==mask){frameMasks.set(photo,mask);photo.style.setProperty('--studio-frame',mask);}
+    }else if(photo.style.getPropertyValue('--studio-frame')){frameMasks.delete(photo);photo.style.removeProperty('--studio-frame');}
+    return;
+  }
+  if(!el.classList.contains('text')||!el.dataset.text||el.isContentEditable||el.querySelector('textarea,input,[contenteditable=true]'))return;
+  const cs=getComputedStyle(el),num=v=>parseFloat(v)||0;
+  const width=el.clientWidth-num(cs.paddingLeft)-num(cs.paddingRight);
+  const height=el.clientHeight-num(cs.paddingTop)-num(cs.paddingBottom);
+  if(width<1||height<1||!el.style.height||el.style.height==='auto')return;
+  const size=num(cs.fontSize);
+  const signature=[width,height,cs.fontFamily,cs.fontWeight,cs.fontStyle,cs.letterSpacing,cs.textTransform,cs.lineHeight,el.dataset.text,size].join('|');
+  if(lastLayerFit.get(el)===signature)return;
+  lastLayerFit.set(el,signature);
+  const spacing=num(cs.lineHeight)/size||1.2;
+  const m=measureLayer;
+  m.textContent=el.dataset.text;
+  Object.assign(m.style,{width:width+'px',fontFamily:cs.fontFamily,fontWeight:cs.fontWeight,fontStyle:cs.fontStyle,letterSpacing:cs.letterSpacing,wordSpacing:cs.wordSpacing,textTransform:cs.textTransform,lineHeight:String(spacing)});
+  function fits(n){
+    m.style.fontSize=n+'px';
+    return m.scrollWidth<=width && m.getBoundingClientRect().height<=height+.1;
+  }
+  if(fits(size))return;
+  let lo=0,hi=size;
+  for(let k=0;k<11;k++){const n=(lo+hi)/2;if(fits(n))lo=n;else hi=n;}
+  const next=Math.max(1,Math.floor(lo*10)/10);
+  if(next>=size)return;
+  if(el.style.lineHeight.endsWith('px'))el.style.lineHeight=String(spacing);
+  el.style.fontSize=next+'px';
+  if(el.classList.contains('selected')){
+    const slider=document.getElementById('fontSize');
+    if(slider&&document.activeElement!==slider)slider.value=Math.round(next);
+  }
+}
+const fitQueue=new Set();
+let fitFrame=0;
+function queueFit(el){
+  if(!el||!compactCanvas.matches)return;
+  fitQueue.add(el);
+  if(!fitFrame)fitFrame=requestAnimationFrame(()=>{
+    fitFrame=0;
+    const batch=Array.from(fitQueue);fitQueue.clear();
+    batch.forEach(fitMobileLayer);
+  });
+}
+function refitStage(){
+  stage.querySelectorAll('.element').forEach(el=>{lastLayerFit.delete(el);queueFit(el);});
+}
+new MutationObserver(records=>{
+  if(!compactCanvas.matches)return;
+  for(const r of records){
+    if(r.target===stage){
+      for(const n of r.addedNodes)if(n.nodeType===1&&n.matches('.element'))queueFit(n);
+    }else queueFit(r.target.closest('.element'));
+  }
+}).observe(stage,{subtree:true,childList:true,attributes:true,attributeFilter:['style','data-text','data-img-zoom','data-img-x','data-img-y']});
+document.fonts?.addEventListener('loadingdone',refitStage);
+compactCanvas.addEventListener('change',refitStage);
+stage.addEventListener('load',e=>queueFit(e.target.closest('.element')),true);
+refitStage();
+resizeCSS.textContent+=`
+@media(max-width:900px),(pointer:coarse){
+ #stage .element>img{display:block;max-width:100%;max-height:100%;-webkit-mask:var(--studio-frame,none);mask:var(--studio-frame,none)}
+ #stage .element.text{overflow-wrap:anywhere;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ #stage .element>.handle:is(.nw,.ne,.sw,.se){width:min(var(--resize-hit),40%)!important;height:min(var(--resize-hit),40%)!important;transform:none!important}
+ #stage .element>.handle:is(.nw,.sw){left:0!important;right:auto!important}
+ #stage .element>.handle:is(.ne,.se){right:0!important;left:auto!important}
+ #stage .element>.handle:is(.nw,.ne){top:0!important;bottom:auto!important}
+ #stage .element>.handle:is(.sw,.se){bottom:0!important;top:auto!important}
+ #stage .element>.handle:is(.nw,.ne,.sw,.se)::after{transform:none!important;width:min(var(--resize-dot),95%)!important;height:min(var(--resize-dot),95%)!important}
+ #stage .element>.handle:is(.nw,.sw)::after{left:0!important}
+ #stage .element>.handle:is(.ne,.se)::after{left:auto!important;right:0!important}
+ #stage .element>.handle:is(.nw,.ne)::after{top:0!important}
+ #stage .element>.handle:is(.sw,.se)::after{top:auto!important;bottom:0!important}
+}`;
+
 function updateResizeTargets(el){
   const scale=Math.max(.1,stage.getBoundingClientRect().width/stage.offsetWidth||1),touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
   for(const handle of el.querySelectorAll('.handle')){if(touch&&handle.dataset.dir?.length===1)handle.style.setProperty('display','none','important');else handle.style.removeProperty('display');}
@@ -246,7 +338,7 @@ function wire(el){
       try{
         el.releasePointerCapture(id);
       }catch(_){}
-      if(moved)window.APANAM_PROJECT?.save();
+      if(moved){fitMobileLayer(el);window.APANAM_PROJECT?.save();}
     }
 
     el.addEventListener('pointermove',mv);
@@ -268,7 +360,7 @@ function wire(el){
         let nW=W,nH=H,nL=L,nT=T;
         if(d.includes('e'))nW=Math.max(30,W+dx);if(d.includes('s'))nH=Math.max(25,H+dy);
         if(d.includes('w')){nW=Math.max(30,W-dx);nL=L+W-nW;}if(d.includes('n')){nH=Math.max(25,H-dy);nT=T+H-nH;}
-        Object.assign(el.style,{left:nL+'px',top:nT+'px',width:nW+'px',height:nH+'px'});if(d.length===2&&el.dataset.text!=null)el.style.fontSize=Math.max(8,fontSize*Math.sqrt(nW*nH/(W*H)))+'px';
+        Object.assign(el.style,{left:nL+'px',top:nT+'px',width:nW+'px',height:nH+'px'});if(d.length===2&&el.dataset.text!=null)el.style.fontSize=Math.max(8,fontSize*(compactCanvas.matches?Math.min(nW/W,nH/H):Math.sqrt(nW*nH/(W*H))))+'px';
       }
       function up(ev){if(ev.pointerId!==id)return;removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
         try{h.releasePointerCapture(id)}catch(_){}if(moved)window.APANAM_PROJECT?.save();
