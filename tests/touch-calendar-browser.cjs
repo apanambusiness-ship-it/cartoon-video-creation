@@ -8,6 +8,17 @@ for(const selector of ['#stage .element.text','#stage .element:has(img)']){const
     const original=el.getAttribute('style'),text=el.dataset.text,node=[...el.childNodes].find(n=>n.nodeType===3);
     const settle=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const rows=[];
+    el.dataset.text=node.nodeValue='मकर संक्रांति';
+    Object.assign(el.style,{width:'385px',height:'210px',fontSize:'36px',lineHeight:'1.25',textAlign:'center'});
+    await settle();
+    const range=document.createRange();range.selectNodeContents(node);
+    const before=range.getBoundingClientRect();select(el);await settle();
+    const after=range.getBoundingClientRect();
+    const frame={w:el.offsetWidth,h:el.offsetHeight,delta:Math.abs(after.x-before.x)+Math.abs(after.y-before.y)};
+    const toggle=document.getElementById('studioNudgeToggle'),nudge=document.getElementById('studioMobileNudge');
+    if(toggle){toggle.click();frame.folded=!nudge.offsetHeight;toggle.click();frame.restored=nudge.offsetHeight>0;}
+    select(null);frame.unchanged=el.style.height==='210px'&&el.style.width==='385px';
+    el.dataset.text=node.nodeValue=text;el.setAttribute('style',original);await settle();
     select(el);
     for(const value of ['CREATE.\\nSHARE.\\nGROW.','अपना संदेश यहाँ लिखें','আপনার বার্তা লিখুন']){
       el.dataset.text=value;node.nodeValue=value;
@@ -21,9 +32,10 @@ for(const selector of ['#stage .element.text','#stage .element:has(img)']){const
     const layer=im.parentElement;layer.dataset.imgZoom='1.5';im.style.transform='scale(1.5)';await settle();
     const masked=getComputedStyle(im).maskImage!=='none';
     delete layer.dataset.imgZoom;im.style.transform='';await settle();
-    return {rows,masked};
+    return {rows,masked,frame};
   });
   console.log('Mobile bounds',width,JSON.stringify(probe));
+  assert(probe.frame.h<85&&probe.frame.w<360&&probe.frame.delta<2&&probe.frame.unchanged&&probe.frame.folded&&probe.frame.restored,'Compact selection preserves title and toggles arrows');
   assert(probe.rows.every(r=>r.text&&r.corners&&r.size>1&&r.size<34)&&probe.masked,'Mobile text, resize corners and image mask');
 }
 const final=await p.locator('#stage .element:has(img)').evaluate(e=>({w:e.offsetWidth,h:e.offsetHeight}));await p.evaluate(()=>APANAM_PROJECT.save());await p.reload();await p.evaluate(()=>document.body.classList.add("studio-home-dismissed"));await p.waitForFunction(()=>document.querySelector('#stage img'));assert.deepEqual(await p.locator('#stage .element:has(img)').evaluate(e=>({w:e.offsetWidth,h:e.offsetHeight})),final,'Resize survives reload');
