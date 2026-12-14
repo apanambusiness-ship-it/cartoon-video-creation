@@ -151,7 +151,7 @@ function clearFocusFrame(){
 }
 function focusMobileText(el){
   clearFocusFrame();
-  if(!compactCanvas.matches||!el?.matches('.element.text')||!el.dataset.text||
+  if(el?.dataset.manualBox==='1'||!compactCanvas.matches||!el?.matches('.element.text')||!el.dataset.text||
      el.dataset.locked==='1'||el.querySelector('input,textarea,img')||!el.offsetWidth)return;
   const s=getComputedStyle(el),px=v=>parseFloat(v)||0;
   if(s.transform!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)'||
@@ -170,7 +170,7 @@ function focusMobileText(el){
   const required=Math.ceil(lines.length*line+vertical+2);
   const height=h>required+Math.max(10,line*.42)?Math.min(h,Math.max(required,25)):h;
   const wanted=Math.ceil(Math.max(...lines.map(r=>r.width))/scale+horizontal+6);
-  const width=lines.length===1&&w>wanted+20?Math.min(w,Math.max(38,wanted)):w;
+  const width=lines.length===1&&w>wanted+20&&wanted<w*.78?Math.min(w,Math.max(38,wanted)):w;
   if(width===w&&height===h)return;
   frameShift=s.textAlign==='center'?(w-width)/2:['right','end'].includes(s.textAlign)?w-width:0;
   framedLayer=el;frameKey=selectionKey(el);
@@ -196,6 +196,13 @@ function mountCompactControls(){
 addEventListener('load',mountCompactControls);
 document.addEventListener('DOMContentLoaded',mountCompactControls);
 resizeCSS.textContent+=`
+@media(max-width:900px),(pointer:coarse){
+#stage .element.selected>.handle:is(.nw,.ne,.sw,.se)::before{display:block!important;content:"";position:absolute;pointer-events:auto;touch-action:none;width:var(--resize-hit);height:var(--resize-hit)}
+#stage .element.selected>.handle:is(.ne,.se)::before{left:0;right:auto}
+#stage .element.selected>.handle:is(.nw,.sw)::before{right:0;left:auto}
+#stage .element.selected>.handle:is(.sw,.se)::before{top:0;bottom:auto}
+#stage .element.selected>.handle:is(.nw,.ne)::before{bottom:0;top:auto}
+}
 #studioNudgeToggle{display:none!important}
 @media(max-width:900px){
 body.studio-mobile-layout.studio-home-dismissed .workspace #studioSelectionBar{padding:2px 4px!important;gap:2px!important}
@@ -427,11 +434,11 @@ function wire(el){
         box=stage.getBoundingClientRect(),fx=stage.offsetWidth/box.width,fy=stage.offsetHeight/box.height,fontSize=parseFloat(getComputedStyle(el).fontSize)||16;
       let moved=false;try{h.setPointerCapture(id)}catch(_){}
       function mv(ev){if(ev.pointerId!==id)return;ev.preventDefault();const dx=(ev.clientX-sx)*fx,dy=(ev.clientY-sy)*fy;
-        if(!moved){if(Math.hypot(dx,dy)<2)return;snap();clearFocusFrame();moved=true;}
+        if(!moved){if(Math.hypot(dx,dy)<2)return;snap();clearFocusFrame();if(el.dataset.text!=null)el.dataset.manualBox='1';moved=true;}
         let nW=W,nH=H,nL=L,nT=T;
         if(d.includes('e'))nW=Math.max(30,W+dx);if(d.includes('s'))nH=Math.max(25,H+dy);
         if(d.includes('w')){nW=Math.max(30,W-dx);nL=L+W-nW;}if(d.includes('n')){nH=Math.max(25,H-dy);nT=T+H-nH;}
-        Object.assign(el.style,{left:nL+'px',top:nT+'px',width:nW+'px',height:nH+'px'});if(d.length===2&&el.dataset.text!=null)el.style.fontSize=Math.max(8,fontSize*(compactCanvas.matches?Math.min(nW/W,nH/H):Math.sqrt(nW*nH/(W*H))))+'px';
+        Object.assign(el.style,{left:nL+'px',top:nT+'px',width:nW+'px',height:nH+'px'});if(d.length===2&&el.dataset.text!=null)el.style.fontSize=Math.max(8,fontSize*(Math.sqrt(nW*nH/(W*H))))+'px';
       }
       function up(ev){if(ev.pointerId!==id)return;removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
         try{h.releasePointerCapture(id)}catch(_){}if(moved)window.APANAM_PROJECT?.save();
