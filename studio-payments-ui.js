@@ -3,6 +3,76 @@ const api=window.APANAM_CLOUD,main=document.querySelector('.admin-main');if(!api
 const section=document.createElement('section');section.id='studioPayments';section.innerHTML='<h2>Membership भुगतान</h2><p>पहली बार ₹10 देकर 15 दिन उपयोग करें। फिर जरूरत पर ₹100 देकर अगले 30 दिन।</p><form id="studioPaymentForm"><label>योजना<select name="plan"><option value="registration">Registration · ₹10 / 15 दिन</option><option value="manual">Renewal · ₹100 / 30 दिन</option></select></label><label>Payment के लिए मोबाइल नंबर<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required></label><div class="admin-actions"><button id="studioPayButton" disabled>Checkout खोलें</button><button type="button" id="studioPaymentRefresh">Payment स्थिति Refresh</button><button type="button" id="studioPaymentConfirm" disabled>आखिरी payment जाँचें</button></div></form><p id="studioPaymentStatus" role="status" aria-live="polite"></p><dl class="profile-records" id="studioPaidValidity"></dl><details id="studioPaymentHistory"><summary>मेरे भुगतान देखें</summary><p>केवल इस account के भुगतान दिखते हैं। Trial सक्रिय होने से ₹10 भुगतान की पुष्टि नहीं होती; नीचे Production · सफल रिकॉर्ड देखें।</p><div id="studioPaymentHistoryRows" role="status" aria-live="polite"></div></details>';main.append(section);
 const form=section.querySelector('form'),status=section.querySelector('#studioPaymentStatus'),pay=section.querySelector('#studioPayButton'),verify=section.querySelector('#studioPaymentConfirm'),refresh=section.querySelector('#studioPaymentRefresh'),validity=section.querySelector('#studioPaidValidity'),history=section.querySelector('#studioPaymentHistoryRows');let registration=null,busy=false,epoch=0,ready=null,lastOrder=new URLSearchParams(location.search).get('order_id'),lastOwner=null,sdkPromise=null;
 function controls(){const reg=form.elements.plan.value==='registration';pay.disabled=busy||!ready?.enabled||(reg&&!ready?.registration_enabled);pay.textContent=reg?'₹10 का भुगतान करें':ready?.environment==='sandbox'?'Test checkout खोलें':'₹100 का भुगतान करें';verify.disabled=busy||!lastOrder||!api.user();refresh.disabled=busy;form.elements.plan.disabled=busy;form.elements.phone.disabled=busy;}
+if(navigator.userAgent.includes('StudioPlay/1') || window.StudioBilling){
+ const bridge=window.StudioBilling;
+ form.elements.phone.required=false;
+ form.elements.phone.closest('label').hidden=true;
+ verify.hidden=true;
+ refresh.textContent='खरीद पुनः जाँचें';
+ pay.textContent='Google Play से भुगतान करें';
+ const skus={registration:'studio_intro_15d',manual:'studio_renew_30d'};
+ let waiting=false, timer, generation=0;
+ function lock(value){
+   waiting=value;
+   refresh.disabled=value||!bridge;
+   form.elements.plan.disabled=value;
+   pay.disabled=value||!bridge||!api.user();
+   clearTimeout(timer);
+   if(value)timer=setTimeout(()=>{lock(false);status.textContent='खरीद पुनः जाँचें। दोबारा भुगतान न करें।';},120000);
+ }
+ async function update(){
+   const owner=api.user()?.id;
+   if(!owner)return;
+   const config=await api.paymentRequest('status');
+   const rows=await api.paidMemberships();
+   if(owner!==api.user()?.id)return;
+   const member=rows.find(r=>r.environment==='production');
+   const registered=!!(member||config.registration?.paid);
+   form.elements.plan.options[0].disabled=registered;
+   if(registered)form.elements.plan.value='manual';
+   const expiry=member?.expires_at||config.registration?.trial_ends_at;
+   validity.textContent=expiry?'सदस्यता की अंतिम तारीख '+new Date(expiry).toLocaleDateString('hi-IN'):'';
+   document.dispatchEvent(new CustomEvent('apanam-registration-status',{detail:{registered}}));
+   await showHistory(()=>{if(owner!==api.user()?.id)throw Error('Account बदल गया');});
+ }
+ async function begin(restore){
+   if(waiting)return;
+   if(!bridge){status.textContent='Android System WebView अपडेट करें।';lock(false);return;}
+   if(!api.user()){status.textContent='पहले Login करें।';lock(false);return;}
+   const n=generation;
+   lock(true);
+   status.textContent='Google Play से जाँच हो रही है…';
+   try{
+     const sku=restore?'restore':skus[form.elements.plan.value];
+     const result=await api.playRequest(restore?'restore':'prepare',{sku});
+     if(n===generation)bridge.postMessage(JSON.stringify({sku,account:result.account}));
+   }catch(e){if(n===generation){status.textContent=e.message;lock(false);}}
+ }
+ if(bridge)bridge.onmessage=async e=>{
+   const n=generation;
+   try{
+     const msg=JSON.parse(e.data);
+     if(msg.state==='verify'){
+       lock(true);
+       const result=await api.playRequest('verify',{sku:msg.sku,token:msg.token});
+       if(n!==generation)return;
+       status.textContent=result.test?'टेस्ट सफल। वास्तविक सदस्यता नहीं बदली।':'भुगतान सफल। सदस्यता अपडेट हो गई।';
+       document.dispatchEvent(new Event('apanam-membership-updated'));
+     }else status.textContent=({cancel:'भुगतान रद्द हुआ।',pending:'भुगतान लंबित है। दोबारा भुगतान न करें।',price:'कीमत मेल नहीं खाती।',account:'खरीद वाले खाते से Login करें।',empty:'कोई अधूरी खरीद नहीं मिली।'})[msg.state]||'Play उपलब्ध नहीं है। खरीद पुनः जाँचें।';
+     await update().catch(()=>{});
+   }catch(err){if(n===generation)status.textContent=err.message;}
+   finally{if(n===generation)lock(false);}
+ };
+ form.onsubmit=e=>{e.preventDefault();begin(false);};
+ refresh.onclick=()=>begin(true);
+ document.addEventListener('apanam-cloud-session',()=>{
+   generation++;lock(false);validity.replaceChildren();history.replaceChildren();
+   form.elements.plan.options[0].disabled=false;form.elements.plan.value='registration';begin(true);
+ });
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!waiting&&api.user())begin(true);});
+ lock(false);api.authReady.then(()=>begin(true));
+ return;
+}
 form.elements.plan.onchange=controls;
 async function work(fn){if(busy)return;busy=true;const owner=api.user()?.id,n=epoch;controls();try{if(!owner)throw Error('पहले verified account से Login करें।');await fn(()=>{if(epoch!==n||api.user()?.id!==owner)throw Error('Account बदल गया। फिर जाँचें।');});}catch(e){if(n===epoch)status.textContent=e.message;}finally{busy=false;controls();}}
 function showValidity(rows){validity.replaceChildren();for(const row of rows){const label=document.createElement('dt'),value=document.createElement('dd');label.textContent=row.environment==='production'?'Paid Membership समाप्ति':'Sandbox test अवधि';value.textContent=new Date(row.expires_at).toLocaleString('hi-IN',{timeZone:'Asia/Kolkata'});validity.append(label,value);}}
@@ -16,5 +86,3 @@ async function confirmOrder(){return work(async check=>{if(lastOwner!==api.user(
 verify.onclick=confirmOrder;
 refresh.onclick=load;document.addEventListener('apanam-cloud-session',()=>{epoch++;registration=null;document.dispatchEvent(new CustomEvent('apanam-registration-status',{detail:{registered:false}}));ready=null;lastOrder=null;lastOwner=null;validity.replaceChildren();history.textContent='';form.elements.phone.value='';status.textContent=api.user()?'Payment स्थिति लोड हो रही है…':'Login करें, फिर payment देखें।';controls();if(api.user())load();});api.authReady.then(async()=>{if(api.user()){await load();if(lastOrder&&api.user()?.id===lastOwner)await confirmOrder();}else{status.textContent='Verified account से Login करें, फिर Payment स्थिति Refresh करें।';controls();}});
 })();
-
-
