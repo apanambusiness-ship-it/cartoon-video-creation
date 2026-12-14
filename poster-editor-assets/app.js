@@ -151,7 +151,7 @@ function clearFocusFrame(){
 }
 function focusMobileText(el){
   clearFocusFrame();
-  if(el?.dataset.manualBox==='1'||!compactCanvas.matches||!el?.matches('.element.text')||!el.dataset.text||
+  if((el&&el.dataset.manualBox===el.style.width+'|'+el.style.height)||!compactCanvas.matches||!el?.matches('.element.text')||!el.dataset.text||
      el.dataset.locked==='1'||el.querySelector('input,textarea,img')||!el.offsetWidth)return;
   const s=getComputedStyle(el),px=v=>parseFloat(v)||0;
   if(s.transform!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)'||
@@ -187,6 +187,7 @@ function mountCompactControls(){
   let folded=false;
   function display(){
     document.body.classList.toggle('studio-nudge-folded',folded);
+    if(folded)arrows.style.setProperty('display','none','important');else arrows.style.removeProperty('display');
     button.setAttribute('aria-expanded',String(!folded));
     button.textContent=folded?'तीर दिखाएँ':'तीर छिपाएँ';
   }
@@ -416,7 +417,7 @@ function wire(el){
       try{
         el.releasePointerCapture(id);
       }catch(_){}
-      if(moved){fitMobileLayer(el);window.APANAM_PROJECT?.save();}
+      if(moved){if(el.dataset.text!=null)el.dataset.manualBox=el.style.width+'|'+el.style.height;fitMobileLayer(el);window.APANAM_PROJECT?.save();}
     }
 
     el.addEventListener('pointermove',mv);
@@ -434,7 +435,7 @@ function wire(el){
         box=stage.getBoundingClientRect(),fx=stage.offsetWidth/box.width,fy=stage.offsetHeight/box.height,fontSize=parseFloat(getComputedStyle(el).fontSize)||16;
       let moved=false;try{h.setPointerCapture(id)}catch(_){}
       function mv(ev){if(ev.pointerId!==id)return;ev.preventDefault();const dx=(ev.clientX-sx)*fx,dy=(ev.clientY-sy)*fy;
-        if(!moved){if(Math.hypot(dx,dy)<2)return;snap();clearFocusFrame();if(el.dataset.text!=null)el.dataset.manualBox='1';moved=true;}
+        if(!moved){if(Math.hypot(dx,dy)<2)return;snap();clearFocusFrame();moved=true;}
         let nW=W,nH=H,nL=L,nT=T;
         if(d.includes('e'))nW=Math.max(30,W+dx);if(d.includes('s'))nH=Math.max(25,H+dy);
         if(d.includes('w')){nW=Math.max(30,W-dx);nL=L+W-nW;}if(d.includes('n')){nH=Math.max(25,H-dy);nT=T+H-nH;}
