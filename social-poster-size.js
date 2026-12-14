@@ -22,10 +22,23 @@ function init(){
  for(const [id,label,w,h] of presets)format.add(new Option(label+' · '+w+' × '+h,id));format.add(new Option('Custom · अपना size','custom'));
  const picker=q('studioSocialMobilePicker'),choice=q('studioSocialMobileChoice'),options=q('studioSocialMobileOptions');
  const iconFor=(platform)=>{const icon=document.createElement('span');icon.className='studio-social-icon';icon.textContent=platform?.icon||'▣';icon.style.backgroundColor=platform?.color||'#6d28d9';icon.setAttribute('aria-hidden','true');return icon;};
+ // Handle taps inside the modal without forwarding them to editor shortcuts.
+ function wireSummary(summary,details){
+  let start;
+  summary.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null;},{passive:true});
+  summary.addEventListener('touchcancel',()=>{start=null;});
+  summary.addEventListener('touchend',e=>{
+   const first=start,last=e.changedTouches[0];start=null;
+   if(!first||!last||!e.cancelable||e.touches.length||Math.hypot(last.clientX-first.clientX,last.clientY-first.clientY)>9)return;
+   e.preventDefault();e.stopPropagation();details.open=!details.open;
+  },{passive:false});
+  summary.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();details.open=!details.open;});
+ }
+ wireSummary(choice,picker);
  const platformGroups=new Map(),formatButtons=[];
  for(const platform of platforms){
   const group=document.createElement('details');group.className='studio-social-platform';group.dataset.platform=platform.id;
-  const heading=document.createElement('summary');heading.append(iconFor(platform),document.createTextNode(platform.name));group.append(heading);
+  const heading=document.createElement('summary');heading.append(iconFor(platform),document.createTextNode(platform.name));group.append(heading);wireSummary(heading,group);
   const formats=document.createElement('div');formats.className='studio-social-platform-formats';
   for(const [suffix,label,w,h] of platform.formats){
    const item=document.createElement('button');item.type='button';item.dataset.format=platform.id+'-'+suffix;
