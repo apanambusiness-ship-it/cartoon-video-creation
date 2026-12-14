@@ -85,6 +85,16 @@ compactCanvas.addEventListener('change',refitStage);
 stage.addEventListener('load',e=>queueFit(e.target.closest('.element')),true);
 refitStage();
 resizeCSS.textContent+=`
+@media(max-width:600px){
+ body.studio-mobile-layout #studioMobilePageNav.has-creative-library{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:1px!important;padding:0!important;align-items:center!important}
+ body.studio-mobile-layout #studioMobilePageNav.has-creative-library:is(#studioMobilePageNav)>:is(button,a){box-sizing:border-box!important;width:100%!important;min-width:0!important;margin:0!important;padding:0!important;font-size:0!important;display:flex!important;justify-content:center!important;align-items:center!important;min-height:40px!important}
+ body.studio-mobile-layout #studioMobilePageNav.has-creative-library>:is(button,a)::before{font:bold clamp(10px,3vw,13px)/1.15 system-ui!important;white-space:nowrap}
+ #studioMobilePageNav #studioMobileTemplates::before{content:"डिज़ाइन"!important}
+ #studioMobilePageNav #studioCreativeOpen::before{content:"तत्व"!important}
+ #studioMobilePageNav #studioMobileCreate::before{content:"बनाएँ"!important}
+ #studioMobilePageNav.has-creative-library>a::before{content:"Video"!important}
+}
+
 @media(max-width:900px),(pointer:coarse){
  #stage .element>img{display:block;max-width:100%;max-height:100%;-webkit-mask:var(--studio-frame,none);mask:var(--studio-frame,none)}
  #stage .element.text{overflow-wrap:anywhere;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -184,7 +194,7 @@ function mountCompactControls(){
   const button=document.createElement('button');
   button.id='studioNudgeToggle';button.type='button';
   button.setAttribute('aria-controls','studioMobileNudge');
-  let folded=false;
+  let folded=matchMedia('(max-width:900px) and (max-height:800px)').matches;
   function display(){
     document.body.classList.toggle('studio-nudge-folded',folded);
     if(folded)arrows.style.setProperty('display','none','important');else arrows.style.removeProperty('display');
@@ -210,7 +220,7 @@ body.studio-mobile-layout.studio-home-dismissed .workspace #studioSelectionBar{p
 body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar>div:first-child{min-width:0;align-items:center!important;flex-wrap:nowrap!important}
 body.studio-mobile-layout #studioSelectionBar>div:first-child small{display:none!important}
 body.studio-mobile-layout #studioSelectionName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar #studioNudgeToggle{display:block!important;flex:0 0 auto!important;min-height:25px!important;height:25px!important;min-width:0!important;width:auto!important;margin:0 0 0 auto!important;padding:0 7px!important;font-size:12px!important;line-height:1.2!important}
+body.studio-mobile-layout.studio-home-dismissed #studioSelectionBar #studioNudgeToggle{display:block!important;flex:0 0 auto!important;min-height:34px!important;height:34px!important;min-width:0!important;width:auto!important;margin:0 0 0 auto!important;padding:0 7px!important;font-size:12px!important;line-height:1.2!important}
 body.studio-mobile-layout.studio-home-dismissed.studio-nudge-folded #studioMobileNudge:not([hidden]){display:none!important}
 body.studio-mobile-layout.studio-home-dismissed .workspace:has(#studioSelectionBar){gap:2px!important;padding-block:3px!important}
 }`;
