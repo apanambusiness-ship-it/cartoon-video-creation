@@ -12,9 +12,10 @@ for(const selector of ['#stage .element.text','#stage .element:has(img)']){const
     Object.assign(el.style,{width:'385px',height:'210px',fontSize:'36px',lineHeight:'1.25',textAlign:'center'});
     await settle();
     const range=document.createRange();range.selectNodeContents(node);
-    const before=range.getBoundingClientRect();select(el);await settle();
-    const after=range.getBoundingClientRect();
-    const frame={w:el.offsetWidth,h:el.offsetHeight,delta:Math.abs(after.x-before.x)+Math.abs(after.y-before.y)};
+    const position=()=>{const box=range.getBoundingClientRect(),stage=document.getElementById('stage'),r=stage.getBoundingClientRect();return {x:(box.x-r.x)*stage.offsetWidth/r.width,y:(box.y-r.y)*stage.offsetHeight/r.height}};
+    const before=position();select(el);await settle();
+    const after=position();
+    const frame={bg:getComputedStyle(el).backgroundColor,transform:getComputedStyle(el).transform,display:getComputedStyle(el).display,w:el.offsetWidth,h:el.offsetHeight,delta:Math.abs(after.x-before.x)+Math.abs(after.y-before.y)};
     const toggle=document.getElementById('studioNudgeToggle'),nudge=document.getElementById('studioMobileNudge');
     if(toggle){toggle.click();frame.folded=!nudge.offsetHeight;toggle.click();frame.restored=nudge.offsetHeight>0;}
     select(null);frame.unchanged=el.style.height==='210px'&&el.style.width==='385px';
