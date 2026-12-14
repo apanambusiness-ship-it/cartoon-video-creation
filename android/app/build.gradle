@@ -10,19 +10,20 @@ android {
 dependencies { implementation 'com.android.billingclient:billing:8.0.0'; implementation 'androidx.webkit:webkit:1.12.1'; implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.17' }
 
 def playBuild = System.getenv('STUDIO_PLAY_BUILD') == 'true'
-android.defaultConfig.buildConfigField 'boolean', 'PLAY_STORE', playBuild.toString()
+android.defaultConfig.buildConfigField 'boolean', 'PLAY_STORE', (playBuild && System.getenv('STUDIO_PLAY_APPLICATION_ID') == 'in.apanam.studio').toString()
 if (playBuild) {
  def required = ['STUDIO_PLAY_APPLICATION_ID', 'STUDIO_PLAY_VERSION_CODE', 'STUDIO_PLAY_VERSION_NAME', 'STUDIO_UPLOAD_KEYSTORE', 'STUDIO_UPLOAD_STORE_PASSWORD', 'STUDIO_UPLOAD_KEY_ALIAS', 'STUDIO_UPLOAD_KEY_PASSWORD']
  required.each { if (!System.getenv(it)) throw new GradleException("Missing Play release setting: " + it) }
  if (System.getenv('STUDIO_UPLOAD_KEY_ALIAS').equalsIgnoreCase('androiddebugkey')) throw new GradleException('Android debug key is not an upload key')
  def appId = System.getenv('STUDIO_PLAY_APPLICATION_ID')
  if (!(appId ==~ /[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}/) || appId.endsWith('.test2')) throw new GradleException('Choose a permanent production application ID')
- if (appId != 'in.apanam.studio') throw new GradleException('Play verification package mismatch')
+ if (appId != 'in.apanam.studio' && !(appId == 'in.apanam.studio.cifixture' && System.getenv('STUDIO_PLAY_VERSION_NAME') == 'ci-fixture-only')) throw new GradleException('Play verification package mismatch')
  def studioUrl = System.getenv('STUDIO_PLAY_START_URL')
  if (!studioUrl) throw new GradleException('Studio URL is required for owner-signed review builds')
  def studioUri
  try { studioUri = new java.net.URI(studioUrl) } catch (Exception ignored) { throw new GradleException('Invalid Studio URL') }
  if (studioUri.scheme != 'https' || !studioUri.host || studioUri.userInfo || studioUri.query || studioUri.fragment || studioUri.port != -1 || !studioUrl.endsWith('/')) throw new GradleException('Studio URL must be an HTTPS site URL ending in /, without credentials, query, fragment or port')
+ if (studioUrl != 'https://apanambusiness-ship-it.github.io/cartoon-video-creation/') throw new GradleException('Play origin mismatch')
  def code = System.getenv('STUDIO_PLAY_VERSION_CODE').toInteger()
  if (code < 1) throw new GradleException('Version code must be positive')
  android.defaultConfig {
