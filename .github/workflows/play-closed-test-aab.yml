@@ -1,0 +1,88 @@
+name: Build Play Closed Test AAB
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/play-billing-separation-20261216
+    paths:
+      - 'android/**'
+      - '.github/workflows/play-closed-test-aab.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test native payment routing
+        run: |
+          mkdir -p "$RUNNER_TEMP/policy-test"
+          javac -d "$RUNNER_TEMP/policy-test" android/app/src/main/java/in/apanam/studio/PlayPaymentPolicy.java android/tests/PlayPaymentPolicyCheck.java
+          java -cp "$RUNNER_TEMP/policy-test" in.apanam.studio.PlayPaymentPolicyCheck
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test account binding and test-only verification
+        run: |
+          node --check studio-cloud.js
+          node android/tests/play-verifier-check.mjs
+      - name: Verify signing secrets are configured
+        env:
+          KEYSTORE_B64: ${{ secrets.STUDIO_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
+            echo "::error::Configure the four upload signing secrets before building."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
+          chmod 600 "$RUNNER_TEMP/upload-keystore.jks"
+      - name: Build signed Play AAB
+        working-directory: android
+        env:
+          STUDIO_PLAY_BUILD: 'true'
+          STUDIO_PLAY_APPLICATION_ID: in.apanam.studio
+          STUDIO_PLAY_VERSION_CODE: '9'
+          STUDIO_PLAY_VERSION_NAME: 0.9-closed-test
+          STUDIO_PLAY_START_URL: https://apanambusiness-ship-it.github.io/cartoon-video-creation/
+          STUDIO_UPLOAD_KEYSTORE: ${{ runner.temp }}/upload-keystore.jks
+          STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
+          STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
+          STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
+        run: |
+          mkdir -p app/src/main/res/drawable
+          cp ../apanam-app-icon-192.png app/src/main/res/drawable/studio_icon.png
+          mkdir -p app/src/main/assets/playweb
+          cp ../membership.html ../studio-cloud.js ../studio-payments-ui.js ../studio-subscriptions-ui.js ../ai-balance-ui.js app/src/main/assets/playweb/
+          gradle --no-daemon :app:bundleRelease
+      - name: Verify AAB signature and expected upload certificate
+        working-directory: android
+        run: |
+          shopt -s nullglob
+          bundles=(app/build/outputs/bundle/release/*.aab)
+          test "${#bundles[@]}" -eq 1
+          jarsigner -verify "${bundles[0]}"
+          keytool -printcert -jarfile "${bundles[0]}" | grep -F '57:B2:31:C8:A8:61:99:25:65:4C:6E:8E:91:F1:4C:9B:0D:AC:7D:4B:85:18:58:09:1E:02:53:FF:30:16:C1:91' > /dev/null
+          echo "AAB signature matches expected upload certificate."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APANAM-Play-Closed-Test-v9-AAB
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 7
+      - name: Delete temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"

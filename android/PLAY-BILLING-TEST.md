@@ -1,0 +1,9 @@
+# APANAM Play subscription closed test (v9)
+- Package: in.apanam.studio; product: apanam_premium_monthly; base plan: monthly-auto.
+- The regular website keeps its Cashfree checkout. Play WebView routes reject external checkout; its membership view is bundled in this AAB.
+- Native checkout uses an origin-scoped, main-frame-only message bridge and a fixed HTTPS prepare endpoint. The server authenticates the APANAM account, checks the explicit tester allowlist, checks Google API catalog readiness and returns an HMAC account binding. The native BillingClient supplies this as the obfuscated account ID.
+- Verify requires Google testPurchase, matching HMAC account ID, product and base plan. Test purchases never grant live access. The server acknowledges eligible verified test purchases only.
+- Keep PLAY_BILLING_ENABLED unset/false until the service account has the necessary access, the license tester Google accounts and APANAM user-ID allowlist are confirmed, and the test build is installed. Required server-only configuration: PLAY_SERVICE_ACCOUNT_JSON, PLAY_ACCOUNT_BINDING_SECRET (random >=32 characters, stable), PLAY_BILLING_TEST_ONLY=true, PLAY_BILLING_TEST_USER_IDS (comma-separated Supabase UUIDs), PLAY_BILLING_ENABLED=true only for authorized testing. Do not put any private data in GitHub source or the app.
+- Before any purchase, confirm the Play dialog explicitly shows a test payment method. Do not proceed if it presents a real payment method. Play license testing and closed testing are distinct.
+- Production subscriptions still require verified entitlement writes, RTDN/reconciliation for renewals, cancellation, account hold and refunds, tests, and explicit release approval. Do not enable real billing or publish this test build.
+- Test: node android/tests/play-verifier-check.mjs (Node 24), and the signed closed-test CI workflow.
