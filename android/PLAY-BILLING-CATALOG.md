@@ -25,7 +25,7 @@ No multiple quantities, discounts, rental, preorder or recurring offers for thes
 
 The existing Cashfree backend and DB are untouched. A private, service-only durable purchase ledger with one atomic grant per unique token and a cross-provider introductory eligibility check is still required. Inspect the deployed Supabase schema and decide a provider-aware revocation mechanism before writing or deploying a migration. Create a Google service account with only purchase verification/fulfillment permissions, keep credentials and a stable random 32-byte-or-longer binding key in owner-controlled backend secrets; no credentials in Git. Never grant an entitlement from a test result in live data. Retrying purchases must return the same grant, not extend membership again; refunds must only affect the provider-specific grant. Do not consume/acknowledge until entitlement is durably recorded and observable. Test refund/void processing and retry recovery before launch.
 
-Native Billing Library, origin-restricted login/purchase flow, actual catalog query/locale prices, secure token delivery, restore and licensed test purchase on a physical Android device are still to be implemented. The Play checkout remains disabled and public release blocked until acceptance. Do not claim payment is enabled.
+Native stage 3 adds Billing Library 9.2.1, the BILLING manifest permission, and a read-only catalog probe only in the permanent Play package. No purchase, consume, or acknowledgement API is invoked. Origin-restricted login/purchase flow, displaying authorized catalog prices, secure token delivery, restore and licensed test purchase on a physical Android device are still to be implemented. The Play checkout remains disabled and public release blocked until acceptance. Do not claim payment is enabled.
 
 Run the offline regression:
 `node --experimental-strip-types tests/play-purchase-verification.cjs`
@@ -34,3 +34,9 @@ Official references:
 - https://support.google.com/googleplay/android-developer/answer/16430488
 - https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2/getproductpurchasev2
 - https://developer.android.com/google/play/billing/lifecycle/one-time
+
+## Catalog-unlock test AAB (not a public release)
+
+The existing uploaded artifact lacks the Billing permission. Build the new candidate with the original upload key using the repository's existing **Studio Play signed review bundle** manual workflow, selecting this draft branch and the permanent package `in.apanam.studio`. Use a version code greater than every uploaded code (6 only if 5 is still the highest), e.g. version name `1.0.1-billing-test`, and the existing Studio HTTPS start URL. Do not regenerate or share the upload key.
+
+Review the Android build and test results first. Upload the owner-signed AAB into an **internal testing draft only**, not production, and check if One-time products becomes available. Do not roll out this draft, even to testers, until the corresponding web changes are deployed/tested and the release checklist is met. This artifact prepares the catalog only, not working checkout. The native probe records only generic connection/result codes and a fetched item count in Logcat (tag APANAMPlayCatalog), with no user/token/price logging. It performs no financial operation. Catalog products are not yet active or available for purchasing. No production or signing credential change.
