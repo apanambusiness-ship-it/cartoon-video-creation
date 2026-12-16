@@ -47,7 +47,11 @@ jobs:
           STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
           STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
           STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
-        run: gradle --no-daemon :app:bundleRelease
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+          mkdir -p app/src/main/res/drawable
+          cp ../apanam-app-icon-192.png app/src/main/res/drawable/studio_icon.png
+          gradle --no-daemon :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: APANAM-Play-Closed-Test-v7-AAB
