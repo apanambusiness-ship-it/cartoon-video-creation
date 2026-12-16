@@ -86,5 +86,19 @@ public class StartActivityTest {
   assertEquals("Mozilla/5.0 APANAMPlayAndroid/1", PlayCheckoutPolicy.playUserAgent("Mozilla/5.0"));
   assertEquals("Mozilla/5.0 APANAMPlayAndroid/1", PlayCheckoutPolicy.playUserAgent("Mozilla/5.0 APANAMPlayAndroid/1"));
  }
+ @Test public void billingCatalogIsReadOnlyAndOnlyForPermanentPlayPackage() {
+  assertTrue(PlayCatalogProbe.isEnabled(true, "in.apanam.studio"));
+  assertFalse(PlayCatalogProbe.isEnabled(false, "in.apanam.studio"));
+  assertFalse(PlayCatalogProbe.isEnabled(true, "in.apanam.studio.test2"));
+  assertFalse(PlayCatalogProbe.isEnabled(true, null));
+  assertEquals(java.util.Arrays.asList("apanam_registration_15d", "apanam_manual_30d"), PlayCatalogProbe.PRODUCT_IDS);
+ }
+ @Test public void billingPermissionIsDeclared() throws Exception {
+  StartActivity activity = Robolectric.buildActivity(StartActivity.class).setup().get();
+  String[] permissions = activity.getPackageManager().getPackageInfo(
+      activity.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions;
+  assertNotNull(permissions);
+  assertTrue(java.util.Arrays.asList(permissions).contains("com.android.vending.BILLING"));
+ }
  @Test public void studioUrlIsHttps() { assertTrue(BuildConfig.STUDIO_URL.startsWith("https://")); }
 }
