@@ -6,6 +6,16 @@
   var inPlayApp=/APANAMPlayApp\/1/i.test(ua)||/\bwv\b/i.test(ua)||!!window.APANAM_ANDROID_APP||!!window.AndroidBilling||!!window.ReactNativeWebView;
   if(!inPlayApp)return;
   window.APANAM_PLAY_APP=true;
+  window.APANAM_PLAY_VERIFY_TOKEN=async function(purchaseToken){
+    var status=document.getElementById('apanamPlayVerifyStatus');
+    if(!status){status=document.createElement('p');status.id='apanamPlayVerifyStatus';status.setAttribute('role','status');(document.getElementById('apanamPlayBillingNotice')||document.body).appendChild(status);}
+    try{
+      if(!window.APANAM_CLOUD?.verifyPlayPurchase)throw Error('Cloud अभी उपलब्ध नहीं है।');
+      status.textContent='Google Play सदस्यता सत्यापित की जा रही है…';
+      var result=await window.APANAM_CLOUD.verifyPlayPurchase(purchaseToken);
+      status.textContent=result?.verified&&result?.active?'Google Play सदस्यता सत्यापित हुई। Premium Access की पुष्टि अलग से की जाएगी।':'सदस्यता अभी सक्रिय नहीं है।';
+    }catch(error){status.textContent='Google Play सत्यापन अभी पूरा नहीं हुआ: '+String(error?.message||'कृपया बाद में दोबारा जाँचें।');}
+  };
   document.addEventListener('DOMContentLoaded',function(){
     var block=function(){
       ['studioPayments','studioAutoPay'].forEach(function(id){
