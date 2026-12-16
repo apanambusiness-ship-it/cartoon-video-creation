@@ -3,7 +3,7 @@ android {
  namespace 'in.apanam.studio'
  compileSdk 36
  buildFeatures { buildConfig true }
- defaultConfig { applicationId 'in.apanam.studio.test2'; minSdk 24; targetSdk 36; versionCode 3; versionName '0.3-mobile-review'; buildConfigField 'String', 'STUDIO_URL', '"https://apanambusiness-ship-it.github.io/cartoon-video-creation/"' }
+ defaultConfig { applicationId 'in.apanam.studio.test2'; minSdk 24; targetSdk 36; versionCode 3; versionName '0.3-mobile-review'; buildConfigField 'boolean', 'STUDIO_PLAY_CHANNEL', 'false'; buildConfigField 'String', 'STUDIO_URL', '"https://apanambusiness-ship-it.github.io/cartoon-video-creation/"' }
  testOptions { unitTests.includeAndroidResources = true }
  buildTypes { release { minifyEnabled false } }
 }
@@ -27,6 +27,7 @@ if (playBuild) {
   applicationId appId
   versionCode code
   versionName System.getenv('STUDIO_PLAY_VERSION_NAME')
+  buildConfigField 'boolean', 'STUDIO_PLAY_CHANNEL', 'true'
   buildConfigField 'String', 'STUDIO_URL', groovy.json.JsonOutput.toJson(studioUrl)
  }
  android.signingConfigs {

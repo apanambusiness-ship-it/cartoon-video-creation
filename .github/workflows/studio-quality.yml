@@ -32,6 +32,11 @@ jobs:
       - name: Install Chromium
         id: chromium
         run: npx playwright install --with-deps chromium
+      - name: Check Play Android checkout isolation and normal web checkout
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: |
+          node tests/play-checkout-isolation-browser.cjs
+          node tests/registration-autopay-browser.cjs
       - name: Check account deletion request controls
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/account-deletion-browser.cjs

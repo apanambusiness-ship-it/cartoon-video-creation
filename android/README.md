@@ -14,3 +14,5 @@ Before Play submission: owner-controlled signing, origin association using Play 
 Test package `in.apanam.studio.test2` remains unchanged; version 3 contains the picker fix. The CI debug signing key may differ from an installed test build. Do not uninstall a working app before exporting local designs.
 
 Release preparation, store listing draft, Data Safety inventory and real-phone checklist: [PLAY-RELEASE-PREP.md](PLAY-RELEASE-PREP.md).
+
+**Play-channel safety gate:** signed review bundles now identify the Play channel and prevent new Cashfree checkout. This is not Play Billing integration. Version code 5 predates the gate. See [Google Play Billing implementation plan and release gate](PLAY-BILLING-IMPLEMENTATION.md) before preparing a new release.
