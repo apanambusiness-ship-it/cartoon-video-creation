@@ -1,0 +1,27 @@
+name: Play billing verification contract
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/_shared/play-purchase-verification.ts'
+      - 'tests/play-purchase-verification.cjs'
+      - '.github/workflows/play-billing-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/_shared/play-purchase-verification.ts'
+      - 'tests/play-purchase-verification.cjs'
+      - '.github/workflows/play-billing-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types tests/play-purchase-verification.cjs

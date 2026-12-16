@@ -66,3 +66,32 @@ jobs:
 
       - name: Verify release signing with disposable CI fixture
         run: bash android/scripts/signing-smoke.sh
+
+      - name: Build unsigned Play catalog review candidate
+        if: github.event_name == 'pull_request' && github.head_ref == 'play-android-checkout-isolation-20261216'
+        env:
+          STUDIO_PLAY_BUILD: 'true'
+          STUDIO_PLAY_UNSIGNED_REVIEW: 'true'
+          STUDIO_PLAY_APPLICATION_ID: in.apanam.studio
+          STUDIO_PLAY_VERSION_CODE: '6'
+          STUDIO_PLAY_VERSION_NAME: 1.0.1-billing-test
+          STUDIO_PLAY_START_URL: https://apanambusiness-ship-it.github.io/cartoon-video-creation/
+        run: |
+          gradle -p android bundleRelease lintRelease testReleaseUnitTest --no-daemon
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          p = Path('android/app/build/outputs/bundle/release/app-release.aab')
+          with ZipFile(p) as z:
+              assert 'base/manifest/AndroidManifest.xml' in z.namelist()
+              assert not any(n.startswith('META-INF/') and n.upper().endswith(('.RSA','.DSA','.EC','.SF')) for n in z.namelist()), 'Expected an unsigned bundle'
+          print('Unsigned review candidate; sign offline with the existing owner upload key.')
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'pull_request' && github.head_ref == 'play-android-checkout-isolation-20261216'
+        with:
+          name: APANAMai-UNSIGNED-CATALOG-REVIEW-DO-NOT-UPLOAD
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7

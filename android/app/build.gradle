@@ -3,17 +3,21 @@ android {
  namespace 'in.apanam.studio'
  compileSdk 36
  buildFeatures { buildConfig true }
- defaultConfig { applicationId 'in.apanam.studio.test2'; minSdk 24; targetSdk 36; versionCode 3; versionName '0.3-mobile-review'; buildConfigField 'String', 'STUDIO_URL', '"https://apanambusiness-ship-it.github.io/cartoon-video-creation/"' }
+ defaultConfig { applicationId 'in.apanam.studio.test2'; minSdk 24; targetSdk 36; versionCode 3; versionName '0.3-mobile-review'; buildConfigField 'boolean', 'STUDIO_PLAY_CHANNEL', 'false'; buildConfigField 'String', 'STUDIO_URL', '"https://apanambusiness-ship-it.github.io/cartoon-video-creation/"' }
  testOptions { unitTests.includeAndroidResources = true }
  buildTypes { release { minifyEnabled false } }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.17' }
+dependencies { implementation 'com.android.billingclient:billing:9.2.1'; implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.17' }
 
 def playBuild = System.getenv('STUDIO_PLAY_BUILD') == 'true'
+def unsignedReview = System.getenv('STUDIO_PLAY_UNSIGNED_REVIEW') == 'true'
+if (unsignedReview && !playBuild) throw new GradleException('Unsigned review requires explicit Play build mode')
 if (playBuild) {
- def required = ['STUDIO_PLAY_APPLICATION_ID', 'STUDIO_PLAY_VERSION_CODE', 'STUDIO_PLAY_VERSION_NAME', 'STUDIO_UPLOAD_KEYSTORE', 'STUDIO_UPLOAD_STORE_PASSWORD', 'STUDIO_UPLOAD_KEY_ALIAS', 'STUDIO_UPLOAD_KEY_PASSWORD']
+ def required = ['STUDIO_PLAY_APPLICATION_ID', 'STUDIO_PLAY_VERSION_CODE', 'STUDIO_PLAY_VERSION_NAME']
+ if (!unsignedReview) required += ['STUDIO_UPLOAD_KEYSTORE', 'STUDIO_UPLOAD_STORE_PASSWORD', 'STUDIO_UPLOAD_KEY_ALIAS', 'STUDIO_UPLOAD_KEY_PASSWORD']
  required.each { if (!System.getenv(it)) throw new GradleException("Missing Play release setting: " + it) }
- if (System.getenv('STUDIO_UPLOAD_KEY_ALIAS').equalsIgnoreCase('androiddebugkey')) throw new GradleException('Android debug key is not an upload key')
+ if (!unsignedReview && System.getenv('STUDIO_UPLOAD_KEY_ALIAS').equalsIgnoreCase('androiddebugkey')) throw new GradleException('Android debug key is not an upload key')
+ if (unsignedReview && System.getenv('STUDIO_UPLOAD_KEYSTORE')) throw new GradleException('Unsigned review must not receive upload signing credentials')
  def appId = System.getenv('STUDIO_PLAY_APPLICATION_ID')
  if (!(appId ==~ /[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}/) || appId.endsWith('.test2')) throw new GradleException('Choose a permanent production application ID')
  def studioUrl = System.getenv('STUDIO_PLAY_START_URL')
@@ -27,15 +31,18 @@ if (playBuild) {
   applicationId appId
   versionCode code
   versionName System.getenv('STUDIO_PLAY_VERSION_NAME')
+  buildConfigField 'boolean', 'STUDIO_PLAY_CHANNEL', 'true'
   buildConfigField 'String', 'STUDIO_URL', groovy.json.JsonOutput.toJson(studioUrl)
  }
- android.signingConfigs {
-  playUpload {
-   storeFile file(System.getenv('STUDIO_UPLOAD_KEYSTORE'))
-   storePassword System.getenv('STUDIO_UPLOAD_STORE_PASSWORD')
-   keyAlias System.getenv('STUDIO_UPLOAD_KEY_ALIAS')
-   keyPassword System.getenv('STUDIO_UPLOAD_KEY_PASSWORD')
+ if (!unsignedReview) {
+  android.signingConfigs {
+   playUpload {
+    storeFile file(System.getenv('STUDIO_UPLOAD_KEYSTORE'))
+    storePassword System.getenv('STUDIO_UPLOAD_STORE_PASSWORD')
+    keyAlias System.getenv('STUDIO_UPLOAD_KEY_ALIAS')
+    keyPassword System.getenv('STUDIO_UPLOAD_KEY_PASSWORD')
+   }
   }
+  android.buildTypes.release.signingConfig = android.signingConfigs.playUpload
  }
- android.buildTypes.release.signingConfig = android.signingConfigs.playUpload
 }

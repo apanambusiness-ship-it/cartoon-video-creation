@@ -16,6 +16,9 @@ import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import java.io.ByteArrayInputStream;
+import java.util.Collections;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -23,6 +26,7 @@ import android.widget.TextView;
 
 public class StartActivity extends Activity {
     private WebView webView;
+    private PlayCatalogProbe catalogProbe;
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
 
@@ -79,6 +83,7 @@ public class StartActivity extends Activity {
 
     @Override protected void onDestroy() {
         finishFileSelection(null);
+        if (catalogProbe != null) catalogProbe.close();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
@@ -88,6 +93,9 @@ public class StartActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.WHITE);
         WebSettings s = webView.getSettings();
+        if (BuildConfig.STUDIO_PLAY_CHANNEL) {
+            s.setUserAgentString(PlayCheckoutPolicy.playUserAgent(s.getUserAgentString()));
+        }
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
@@ -105,6 +113,19 @@ public class StartActivity extends Activity {
             }
         });
         webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (BuildConfig.STUDIO_PLAY_CHANNEL && PlayCheckoutPolicy.block(request.getUrl())) {
+                    if (request.isForMainFrame()) Toast.makeText(StartActivity.this, "इस Android संस्करण में नई खरीद उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                return false;
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (BuildConfig.STUDIO_PLAY_CHANNEL && PlayCheckoutPolicy.block(request.getUrl())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 403, "Checkout unavailable", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) showLoadError(error != null ? error.getDescription().toString() : "Unknown error");
             }
@@ -125,6 +146,10 @@ public class StartActivity extends Activity {
         }
         if (savedState == null || webView.restoreState(savedState) == null) {
             webView.loadUrl(BuildConfig.STUDIO_URL);
+        }
+        if (PlayCatalogProbe.isEnabled(BuildConfig.STUDIO_PLAY_CHANNEL, getPackageName())) {
+            catalogProbe = new PlayCatalogProbe(this);
+            catalogProbe.start();
         }
     }
 
