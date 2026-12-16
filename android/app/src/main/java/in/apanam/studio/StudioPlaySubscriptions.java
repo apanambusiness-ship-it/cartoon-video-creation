@@ -4,6 +4,7 @@ import android.app.Activity;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.BillingFlowParams;
 import com.android.billingclient.api.PendingPurchasesParams;
 import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.QueryProductDetailsParams;
@@ -16,10 +17,12 @@ import java.util.Collections;
 final class StudioPlaySubscriptions {
     static final String PRODUCT_ID = "apanam_premium_monthly";
     private final BillingClient client;
+    private final Activity activity;
     private ProductDetails availableProduct;
     private boolean closed;
 
     StudioPlaySubscriptions(Activity activity) {
+        this.activity = activity;
         client = BillingClient.newBuilder(activity)
             .setListener((result, purchases) -> {
                 // Intentionally do not grant access from a device-side callback.
@@ -65,6 +68,32 @@ final class StudioPlaySubscriptions {
     }
 
     boolean isProductAvailable() { return availableProduct != null; }
+
+    /**
+     * Prepares the Play subscription checkout; intentionally gated until the
+     * authenticated purchase callback and entitlement verification are connected.
+     */
+    BillingResult launchSubscription(boolean serverReady) {
+        if (closed || !serverReady || !client.isReady() || availableProduct == null) {
+            return null;
+        }
+        java.util.List<ProductDetails.SubscriptionOfferDetails> offers =
+            availableProduct.getSubscriptionOfferDetails();
+        if (offers == null) return null;
+        for (ProductDetails.SubscriptionOfferDetails offer : offers) {
+            if (!"monthly-auto".equals(offer.getBasePlanId()) || offer.getOfferId() != null) continue;
+            BillingFlowParams.ProductDetailsParams item =
+                BillingFlowParams.ProductDetailsParams.newBuilder()
+                    .setProductDetails(availableProduct)
+                    .setOfferToken(offer.getOfferToken())
+                    .build();
+            BillingFlowParams flow = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(Collections.singletonList(item))
+                .build();
+            return client.launchBillingFlow(activity, flow);
+        }
+        return null;
+    }
 
     void close() {
         closed = true;
