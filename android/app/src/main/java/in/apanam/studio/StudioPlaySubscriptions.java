@@ -14,7 +14,7 @@ import com.android.billingclient.api.QueryProductDetailsParams;
 import java.util.Collections;
 
 /**
- * Play subscription discovery only. No purchases are launched and no entitlement is granted.
+ * Play subscription discovery and server-authorized checkout. No local entitlement is granted.
  * Production checkout requires authenticated server-side purchase token verification first.
  */
 final class StudioPlaySubscriptions {
@@ -109,8 +109,8 @@ final class StudioPlaySubscriptions {
      * Prepares the Play subscription checkout; intentionally gated until the
      * authenticated purchase callback and entitlement verification are connected.
      */
-    BillingResult launchSubscription(boolean serverReady) {
-        if (closed || !serverReady || !client.isReady() || availableProduct == null) {
+    BillingResult launchSubscription(String accountBinding) {
+        if (closed || accountBinding == null || !accountBinding.matches("[A-Za-z0-9_-]{43}") || !client.isReady() || availableProduct == null) {
             return null;
         }
         java.util.List<ProductDetails.SubscriptionOfferDetails> offers =
@@ -124,6 +124,7 @@ final class StudioPlaySubscriptions {
                     .setOfferToken(offer.getOfferToken())
                     .build();
             BillingFlowParams flow = BillingFlowParams.newBuilder()
+                .setObfuscatedAccountId(accountBinding)
                 .setProductDetailsParamsList(Collections.singletonList(item))
                 .build();
             return client.launchBillingFlow(activity, flow);

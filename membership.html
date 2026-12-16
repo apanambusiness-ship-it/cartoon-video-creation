@@ -1,11 +1,21 @@
 <!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Membership · APANAMai Studio</title><link rel="stylesheet" href="studio-admin.css?v=mobile-admin-audit5"><style>.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.plan{border:1px solid #ddd6fe;border-radius:12px;padding:16px}.plan h3{margin:0 0 8px}.price{font-size:26px;font-weight:700}.account-id{user-select:all;font-size:14px}small{color:#475569}</style><link rel="stylesheet" href="studio-business.css?v=mobile-account-polish3"><link rel="stylesheet" href="membership-layout.css?v=20261023-nav-chevron1"><link rel="stylesheet" href="studio-support.css?v=20261023-membership-header1"><link rel="stylesheet" href="studio-compact-ui.css?v=3"><link rel="stylesheet" href="mobile-visual-polish.css?v=20261015-unified1"><link rel="stylesheet" href="account-deletion.css?v=1"><link rel="stylesheet" href="studio-readability.css?v=20261016-mobile-audit1"><link rel="stylesheet" href="global-history-nav.css?v=20261024-mobile-pages"><script>
 /* Play-distributed WebView: fail closed for external membership checkout.
-   Native app must integrate Google Play Billing separately. */
+   Native Play checkout is test-only and requires server authorization. */
 (function(){
   var ua=navigator.userAgent||'';
   var inPlayApp=/APANAMPlayApp\/1/i.test(ua);
   if(!inPlayApp)return;
   window.APANAM_PLAY_APP=true;
+  window.APANAM_PLAY_STATUS=function(message){
+    var status=document.getElementById('apanamPlayVerifyStatus');
+    var button=document.getElementById('apanamPlaySubscribe');
+    if(status)status.textContent=message;
+    if(button)button.disabled=false;
+  };
+  document.addEventListener('apanam-cloud-session',function(){
+    if(window.APANAM_PLAY_NATIVE)window.APANAM_PLAY_NATIVE.postMessage(JSON.stringify({action:'cancel'}));
+    window.APANAM_PLAY_STATUS('APANAM खाते की जाँच करें।');
+  });
   window.APANAM_PLAY_VERIFY_TOKEN=async function(purchaseToken){
     var status=document.getElementById('apanamPlayVerifyStatus');
     if(!status){status=document.createElement('p');status.id='apanamPlayVerifyStatus';status.setAttribute('role','status');(document.getElementById('apanamPlayBillingNotice')||document.body).appendChild(status);}
@@ -13,7 +23,7 @@
       if(!window.APANAM_CLOUD?.verifyPlayPurchase)throw Error('Cloud अभी उपलब्ध नहीं है।');
       status.textContent='Google Play सदस्यता सत्यापित की जा रही है…';
       var result=await window.APANAM_CLOUD.verifyPlayPurchase(purchaseToken);
-      status.textContent=result?.verified&&result?.active?'Google Play सदस्यता सत्यापित हुई। Premium Access अपडेट हो गया है।':'सदस्यता अभी सक्रिय नहीं है।';
+      status.textContent=result?.verified&&result?.test?'Google Play test purchase सत्यापित हुआ। Live Premium Access नहीं बदला गया।':'सदस्यता अभी सक्रिय नहीं है।';
     }catch(error){status.textContent='Google Play सत्यापन अभी पूरा नहीं हुआ: '+String(error?.message||'कृपया बाद में दोबारा जाँचें।');}
   };
   document.addEventListener('DOMContentLoaded',function(){
@@ -29,8 +39,22 @@
         var p=document.createElement('section');
         p.id='apanamPlayBillingNotice';
         var h=document.createElement('h2');h.textContent='Google Play Membership';
-        var d=document.createElement('p');d.textContent='इस Play ऐप में वेबसाइट का Cashfree checkout उपलब्ध नहीं है। Google Play Billing सक्रिय होने तक ऐप से भुगतान नहीं लिया जाएगा।';
-        p.append(h,d);
+        var d=document.createElement('p');d.textContent='मासिक Premium Membership · Google Play. यह केवल license testing के लिए है। वास्तविक भुगतान विधि न चुनें।';
+        var b=document.createElement('button');b.type='button';b.id='apanamPlaySubscribe';b.textContent='Test subscription';
+        b.addEventListener('click',async function(){
+          if(!window.APANAM_CLOUD?.startPlayCheckout){window.APANAM_PLAY_STATUS('Cloud अभी उपलब्ध नहीं है।');return;}
+          if(!confirm('केवल Google Play license tester और test payment method से परीक्षण करें। वास्तविक भुगतान न करें। आगे बढ़ें?'))return;
+          b.disabled=true;
+          document.getElementById('apanamPlayVerifyStatus').textContent='सुरक्षित परीक्षण की तैयारी…';
+          try{await window.APANAM_CLOUD.startPlayCheckout();}catch(e){window.APANAM_PLAY_STATUS(String(e?.message||'Google Play उपलब्ध नहीं है।'));}
+        });
+        var restore=document.createElement('button');restore.type='button';restore.textContent='Test purchase दोबारा जाँचें';
+        restore.addEventListener('click',function(){
+          if(window.APANAM_PLAY_NATIVE)window.APANAM_PLAY_NATIVE.postMessage(JSON.stringify({action:'restore'}));
+          else window.APANAM_PLAY_STATUS('Google Play app bridge उपलब्ध नहीं है।');
+        });
+        var status=document.createElement('p');status.id='apanamPlayVerifyStatus';status.setAttribute('role','status');
+        p.append(h,d,b,restore,status);
         (document.querySelector('.admin-main')||document.body).prepend(p);
       }
     };

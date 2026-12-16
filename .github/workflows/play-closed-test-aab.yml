@@ -30,6 +30,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/policy-test"
           javac -d "$RUNNER_TEMP/policy-test" android/app/src/main/java/in/apanam/studio/PlayPaymentPolicy.java android/tests/PlayPaymentPolicyCheck.java
           java -cp "$RUNNER_TEMP/policy-test" in.apanam.studio.PlayPaymentPolicyCheck
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test account binding and test-only verification
+        run: |
+          node --check studio-cloud.js
+          node android/tests/play-verifier-check.mjs
       - name: Verify signing secrets are configured
         env:
           KEYSTORE_B64: ${{ secrets.STUDIO_UPLOAD_KEYSTORE_BASE64 }}
@@ -48,8 +55,8 @@ jobs:
         env:
           STUDIO_PLAY_BUILD: 'true'
           STUDIO_PLAY_APPLICATION_ID: in.apanam.studio
-          STUDIO_PLAY_VERSION_CODE: '8'
-          STUDIO_PLAY_VERSION_NAME: 0.8-closed-test
+          STUDIO_PLAY_VERSION_CODE: '9'
+          STUDIO_PLAY_VERSION_NAME: 0.9-closed-test
           STUDIO_PLAY_START_URL: https://apanambusiness-ship-it.github.io/cartoon-video-creation/
           STUDIO_UPLOAD_KEYSTORE: ${{ runner.temp }}/upload-keystore.jks
           STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
@@ -72,7 +79,7 @@ jobs:
           echo "AAB signature matches expected upload certificate."
       - uses: actions/upload-artifact@v4
         with:
-          name: APANAM-Play-Closed-Test-v8-AAB
+          name: APANAM-Play-Closed-Test-v9-AAB
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 7

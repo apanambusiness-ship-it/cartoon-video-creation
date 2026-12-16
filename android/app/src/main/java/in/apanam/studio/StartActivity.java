@@ -27,10 +27,77 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import org.json.JSONObject;
+import java.util.Collections;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 
 public class StartActivity extends Activity {
     private WebView webView;
     private StudioPlaySubscriptions playSubscriptions;
+    private long checkoutEpoch;
+    private boolean checkoutPending;
+    private boolean destroyed;
+
+    private boolean trustedMembership(String url) {
+        if (url == null) return false;
+        Uri page = Uri.parse(url);
+        return "https".equals(page.getScheme()) && "apanambusiness-ship-it.github.io".equals(page.getHost())
+            && page.getPort() == -1 && page.getUserInfo() == null
+            && "/cartoon-video-creation/membership.html".equals(page.getPath());
+    }
+
+    private void playStatus(String message) {
+        if (!destroyed && webView != null && trustedMembership(webView.getUrl()))
+            webView.evaluateJavascript("window.APANAM_PLAY_STATUS && window.APANAM_PLAY_STATUS(" + JSONObject.quote(message) + ");", null);
+    }
+
+    private void prepareCheckout(String token, String apiKey) {
+        if (checkoutPending || destroyed || token.length() > 8192 || apiKey.length() > 8192 || token.isEmpty() || apiKey.isEmpty()) return;
+        checkoutPending = true;
+        final long epoch = ++checkoutEpoch;
+        new Thread(() -> {
+            String binding = null;
+            HttpsURLConnection connection = null;
+            try {
+                connection = (HttpsURLConnection) new URL("https://jruxafztuvenabqlzefz.supabase.co/functions/v1/studio-play-verify").openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(45000);
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+                connection.setRequestProperty("apikey", apiKey);
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setDoOutput(true);
+                try (java.io.OutputStream out = connection.getOutputStream()) {
+                    out.write("{\"action\":\"prepare\"}".getBytes(StandardCharsets.UTF_8));
+                }
+                if (connection.getResponseCode() == 200) {
+                    try (java.io.InputStream in = connection.getInputStream()) {
+                        byte[] buf = new byte[4096]; int n; java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+                        while ((n = in.read(buf)) != -1) { if (data.size() + n > 16384) throw new java.io.IOException(); data.write(buf, 0, n); }
+                        JSONObject response = new JSONObject(data.toString("UTF-8"));
+                        if (response.optBoolean("ready") && response.optBoolean("testOnly")) binding = response.optString("accountBinding", null);
+                    }
+                }
+            } catch (Exception ignored) { /* Fail closed; never log credentials. */ }
+            finally { if (connection != null) connection.disconnect(); }
+            final String result = binding;
+            runOnUiThread(() -> {
+                if (destroyed || epoch != checkoutEpoch) return;
+                checkoutPending = false;
+                if (!trustedMembership(webView.getUrl())) return;
+                if (result == null) { playStatus("Google Play test checkout अभी तैयार नहीं है। कोई भुगतान नहीं लिया गया।"); return; }
+                com.android.billingclient.api.BillingResult response = playSubscriptions.launchSubscription(result);
+                if (response == null || response.getResponseCode() != com.android.billingclient.api.BillingClient.BillingResponseCode.OK) {
+                    playSubscriptions.connect();
+                    playStatus("Google Play plan अभी उपलब्ध नहीं है। थोड़ी देर बाद दोबारा जाँचें।");
+                } else playStatus("Google Play checkout खोला गया। केवल test payment method का उपयोग करें।");
+            });
+        }, "play-prepare").start();
+    }
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
 
@@ -108,6 +175,8 @@ public class StartActivity extends Activity {
     @Override public void onBackPressed() { navigateBack(); }
 
     @Override protected void onDestroy() {
+        destroyed = true;
+        ++checkoutEpoch;
         finishFileSelection(null);
         if (playSubscriptions != null) playSubscriptions.close();
         if (webView != null) webView.destroy();
@@ -118,10 +187,7 @@ public class StartActivity extends Activity {
         super.onCreate(savedState);
         playSubscriptions = new StudioPlaySubscriptions(this);
         playSubscriptions.setPurchaseTokenListener(token -> runOnUiThread(() -> {
-            if (webView == null || webView.getUrl() == null) return;
-            Uri page = Uri.parse(webView.getUrl());
-            if (!"https".equals(page.getScheme()) || !"apanambusiness-ship-it.github.io".equals(page.getHost())
-                    || !"/cartoon-video-creation/membership.html".equals(page.getPath())) return;
+            if (destroyed || webView == null || !trustedMembership(webView.getUrl())) return;
             String js = "window.APANAM_PLAY_VERIFY_TOKEN && window.APANAM_PLAY_VERIFY_TOKEN(" + org.json.JSONObject.quote(token) + ");";
             webView.evaluateJavascript(js, null);
         }));
@@ -140,7 +206,22 @@ public class StartActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "APANAM_PLAY_NATIVE", Collections.singleton("https://apanambusiness-ship-it.github.io"),
+                (view, message, sourceOrigin, isMainFrame, reply) -> {
+                    if (!isMainFrame || destroyed || !trustedMembership(view.getUrl()) || !"https".equals(sourceOrigin.getScheme()) || !"apanambusiness-ship-it.github.io".equals(sourceOrigin.getHost()) || (sourceOrigin.getPort() != -1 && sourceOrigin.getPort() != 443)) return;
+                    try {
+                        String raw = message.getData();
+                        if (raw == null || raw.length() > 18000) return;
+                        JSONObject data = new JSONObject(raw);
+                        String action = data.optString("action");
+                        if ("cancel".equals(action)) { ++checkoutEpoch; checkoutPending = false; }
+                        else if ("restore".equals(action)) { playSubscriptions.connect(); playSubscriptions.refreshPurchases(); }
+                        else if ("subscribe".equals(action)) prepareCheckout(data.getString("token"), data.getString("apiKey"));
+                    } catch (Exception ignored) { playStatus("Google Play अनुरोध पूरा नहीं हुआ।"); }
+                });
+        }
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
@@ -155,6 +236,9 @@ public class StartActivity extends Activity {
             });
         }
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                ++checkoutEpoch; checkoutPending = false;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return interceptPayment(request);
             }
@@ -167,7 +251,7 @@ public class StartActivity extends Activity {
                 return false;
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (url != null && url.startsWith("https://apanambusiness-ship-it.github.io/cartoon-video-creation/membership.html")) {
+                if (trustedMembership(url)) {
                     playSubscriptions.refreshPurchases();
                 }
             }

@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+const env = new Map();
+let handler;
+globalThis.Deno={env:{get:k=>env.get(k)},serve:h=>{handler=h}};
+const pair=await webcrypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+const pem='-----BEGIN PRIVATE KEY-----\n'+Buffer.from(await webcrypto.subtle.exportKey('pkcs8',pair.privateKey)).toString('base64')+'\n-----END PRIVATE KEY-----';
+env.set('PLAY_SERVICE_ACCOUNT_JSON',JSON.stringify({client_email:'mock@example.invalid',private_key:pem}));
+env.set('SUPABASE_URL','https://mock.invalid');env.set('SUPABASE_ANON_KEY','mock');env.set('PLAY_ACCOUNT_BINDING_SECRET','mock-secret-for-tests-not-a-real-key');env.set('PLAY_BILLING_TEST_USER_IDS','user-a');
+let user='user-a', active=true, purchase={}, acks=0;
+const json=(value,status=200)=>new Response(JSON.stringify(value),{status});
+globalThis.fetch=async (url,opts)=>{
+ if(url.endsWith('/auth/v1/user'))return json({id:user});
+ if(url==='https://oauth2.googleapis.com/token')return json({access_token:'mock'});
+ if(url.endsWith('/subscriptions/apanam_premium_monthly'))return json({basePlans:[{basePlanId:'monthly-auto',state:active?'ACTIVE':'DRAFT',autoRenewingBasePlanType:{billingPeriodDuration:'P1M'}}]});
+ if(url.endsWith(':acknowledge')){acks++;return json({});}
+ if(url.includes('/subscriptionsv2/tokens/'))return json(purchase);
+ throw Error('Unexpected network request');
+};
+await import('../../supabase/functions/studio-play-verify/index.ts');
+const call=async body=>{const r=await handler(new Request('https://mock.invalid',{method:'POST',headers:{authorization:'Bearer mock'},body:JSON.stringify(body)}));return [r.status,await r.json()]};
+assert.equal((await call({action:'prepare'}))[0],503);
+env.set('PLAY_BILLING_ENABLED','true');
+assert.equal((await call({action:'prepare'}))[0],503);
+env.set('PLAY_BILLING_TEST_ONLY','true');
+user='user-b';assert.equal((await call({action:'prepare'}))[0],403);
+user='user-a';active=false;assert.equal((await call({action:'prepare'}))[0],503);
+active=true;const [status,ready]=await call({action:'prepare'});assert.equal(status,200);assert.match(ready.accountBinding,/^[A-Za-z0-9_-]{43}$/);assert.equal(ready.testOnly,true);
+purchase={externalAccountIdentifiers:{obfuscatedExternalAccountId:ready.accountBinding},subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',acknowledgementState:'ACKNOWLEDGEMENT_STATE_PENDING',lineItems:[{productId:'apanam_premium_monthly',expiryTime:new Date(Date.now()+60000).toISOString(),autoRenewingPlan:{},offerDetails:{basePlanId:'monthly-auto'}}]};
+const verify={purchaseToken:'mock-token'};
+assert.equal((await call(verify))[0],403);assert.equal(acks,0);
+purchase.testPurchase={};purchase.externalAccountIdentifiers.obfuscatedExternalAccountId='wrong';assert.equal((await call(verify))[0],403);assert.equal(acks,0);
+purchase.externalAccountIdentifiers.obfuscatedExternalAccountId=ready.accountBinding;
+purchase.lineItems[0].offerDetails.basePlanId='wrong';assert.equal((await call(verify))[0],403);
+purchase.lineItems[0].offerDetails.basePlanId='monthly-auto';
+const [verified,result]=await call(verify);assert.equal(verified,200);assert.equal(result.test,true);assert.equal(result.active,false);assert.equal(result.testEligible,true);assert.equal(acks,1);
+console.log('Play verifier: 9 fail-closed / account-binding / test-only checks passed.');

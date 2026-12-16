@@ -90,7 +90,15 @@ async function serviceRequest(name,action,value={}){const uid=session?.user?.id,
 const diagnosticsRequest=(a,v)=>serviceRequest('studio-diagnostics',a,v),supportRequest=(a,v)=>serviceRequest('studio-support',a,v);
 async function adminOperations(action,value={}){const uid=session?.user?.id,token=await access();if(!uid)throw Error('Login करें।');const data=await request('/rest/v1/rpc/studio_admin_operations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})},token);if(session?.user?.id!==uid)throw Error('Account बदल गया। फिर खोलें।');return data;}
 async function accountDeletion(action,value={}){const uid=session?.user?.id,token=await access();if(!uid)throw Error("Login करें।");const data=await request("/rest/v1/rpc/studio_account_deletion",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,value})},token);if(session?.user?.id!==uid)throw Error("Account बदल गया। फिर खोलें।");return data;}
+async function startPlayCheckout(){
+ if(!/APANAMPlayApp\/1/i.test(navigator.userAgent||'')||!window.APANAM_PLAY_NATIVE)throw Error('Google Play app bridge उपलब्ध नहीं है।');
+ await authReady;
+ const uid=session?.user?.id,token=await access();
+ if(!uid||session?.user?.id!==uid||session?.recovery)throw Error('पहले login करें।');
+ window.APANAM_PLAY_NATIVE.postMessage(JSON.stringify({action:'subscribe',token,apiKey:config.key}));
+}
 async function verifyPlayPurchase(purchaseToken){
+ await authReady;
  if(typeof purchaseToken!=='string'||purchaseToken.length<8||purchaseToken.length>4096)throw Error('Invalid Play purchase token');
  const uid=session?.user?.id,token=await access();
  if(!uid)throw Error('पहले login करें।');
@@ -98,6 +106,6 @@ async function verifyPlayPurchase(purchaseToken){
  if(session?.user?.id!==uid)throw Error('Account बदल गया। फिर जाँचें।');
  return data;
 }
-window.APANAM_CLOUD={verifyPlayPurchase,accountDeletion,adminOperations,diagnosticsRequest,supportRequest,paidVoice,subscriptionRequest,sarvamVoice,aiAccount,aiBusinessSummary,aiPaymentRequest,memberAccess,ownPayments,alertHealth,adminPayments,paymentRequest,paidMemberships,businessOverview,startTrial,saveReminderPreferences,aiQuote,adminBusiness,adminMembershipPlans,membershipPlans,businessStatus,listMedia,uploadMedia,downloadMedia,deleteMedia,listVideoProjects,loadVideoProject,saveVideoProject,deleteVideoProject,authReady,resetPasswordEmail,verifyRecoveryOtp,resendVerification,changeRecoveredPassword,isRecovery:()=>session?.recovery===true,authLinkError:()=>authLinkError,adminUserCount,adminUsers,createSupportTicket,mySupportTickets,adminSupportTickets,adminUpdateSupportTicket,accountProfile,saveProfile,listMemberships,revokeManual,deleteProject,listProjects,loadProject,saveProject,membership,grantManual,signIn,signUp,signOut,isAdmin,load,save,prepareAssets,user:()=>session?.user||null};
+window.APANAM_CLOUD={startPlayCheckout,verifyPlayPurchase,accountDeletion,adminOperations,diagnosticsRequest,supportRequest,paidVoice,subscriptionRequest,sarvamVoice,aiAccount,aiBusinessSummary,aiPaymentRequest,memberAccess,ownPayments,alertHealth,adminPayments,paymentRequest,paidMemberships,businessOverview,startTrial,saveReminderPreferences,aiQuote,adminBusiness,adminMembershipPlans,membershipPlans,businessStatus,listMedia,uploadMedia,downloadMedia,deleteMedia,listVideoProjects,loadVideoProject,saveVideoProject,deleteVideoProject,authReady,resetPasswordEmail,verifyRecoveryOtp,resendVerification,changeRecoveredPassword,isRecovery:()=>session?.recovery===true,authLinkError:()=>authLinkError,adminUserCount,adminUsers,createSupportTicket,mySupportTickets,adminSupportTickets,adminUpdateSupportTicket,accountProfile,saveProfile,listMemberships,revokeManual,deleteProject,listProjects,loadProject,saveProject,membership,grantManual,signIn,signUp,signOut,isAdmin,load,save,prepareAssets,user:()=>session?.user||null};
 })();
 
