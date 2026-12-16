@@ -89,6 +89,8 @@ public class StartActivity extends Activity {
         webView.setBackgroundColor(Color.WHITE);
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
+        // Stable, app-owned marker: web membership must not offer Cashfree in Play builds.
+        s.setUserAgentString(s.getUserAgentString() + " APANAMPlayApp/1");
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
