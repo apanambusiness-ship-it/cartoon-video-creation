@@ -119,6 +119,11 @@ public class StartActivity extends Activity {
             }
         });
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (url != null && url.startsWith("https://apanambusiness-ship-it.github.io/cartoon-video-creation/membership.html")) {
+                    playSubscriptions.refreshPurchases();
+                }
+            }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) showLoadError(error != null ? error.getDescription().toString() : "Unknown error");
             }
