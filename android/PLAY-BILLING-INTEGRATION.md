@@ -9,7 +9,7 @@ This branch is **not ready to merge or release**.
 
 ## Remaining mandatory work
 1. Confirm the **production application ID** in Play Console. `in.apanam.studio.test2` is a test-only package and is not the release identifier.
-2. Create the paid digital product(s) in Play Console. The existing website's ₹10/15-day registration and ₹100/30-day manual access are **not automatically recurring subscriptions**. Decide whether to use one-time products or a Play subscription with explicit renewal/cancellation terms, and configure the corresponding Play Console IDs and prices.
+2. Owner's intended Android plan: **₹100/month auto-renewing Google Play subscription** (Cashfree AutoPay was not approved). Create a Play Console subscription with monthly auto-renewing base plan, INR 100 pricing and clear cancellation terms. Suggested product ID: `apanam_premium_monthly` (verify availability). Website Cashfree remains separate. Do not confuse website's manual 30-day access with Play auto-renewal.
 3. Implement BillingClient connection, product lookup, purchase flow, restore/pending purchases, and acknowledgement/consumption as appropriate. The dependency alone does **not** enable checkout.
 4. Implement authenticated server-side purchase-token validation using the Google Play Developer API; deduplicate tokens and grant membership **only after server validation**, never based on JavaScript or a client callback.
 5. Prevent app-origin purchases from reaching Cashfree APIs on the backend, and audit every app payment route (membership, AI credits, support links, other pages). The current web guard is only a UI mitigation and is not a payment security boundary.
