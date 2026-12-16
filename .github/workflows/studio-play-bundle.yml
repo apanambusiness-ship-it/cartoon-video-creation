@@ -31,23 +31,38 @@ jobs:
       STUDIO_PLAY_VERSION_CODE: ${{ inputs.version_code }}
       STUDIO_PLAY_VERSION_NAME: ${{ inputs.version_name }}
       STUDIO_PLAY_START_URL: ${{ inputs.studio_url }}
-      STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
-      STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
-      STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
       STUDIO_UPLOAD_KEYSTORE: /tmp/studio-upload.jks
     steps:
+      - name: Check existing owner signing configuration
+        env:
+          KEYSTORE_BASE64: ${{ secrets.STUDIO_UPLOAD_KEYSTORE_BASE64 }}
+          STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
+          STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
+          STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os
+          names = ['KEYSTORE_BASE64', 'STUDIO_UPLOAD_STORE_PASSWORD', 'STUDIO_UPLOAD_KEY_ALIAS', 'STUDIO_UPLOAD_KEY_PASSWORD']
+          if any(not os.environ.get(n) for n in names):
+              raise SystemExit('Existing owner upload signing secrets are required; no key generated.')
+          PY
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
       - name: Restore private owner upload key
         env:
           KEYSTORE_BASE64: ${{ secrets.STUDIO_UPLOAD_KEYSTORE_BASE64 }}
+          STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
+          STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
+          STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
         run: |
           python3 - <<'PY'
           import os, base64
@@ -60,6 +75,10 @@ jobs:
           path.chmod(0o600)
           PY
       - name: Build signed bundle for review
+        env:
+          STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
+          STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
+          STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
         run: |
           sdkmanager "platforms;android-36" "build-tools;35.0.0"
           mkdir -p android/app/src/main/res/drawable
