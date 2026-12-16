@@ -26,6 +26,7 @@ import android.widget.TextView;
 
 public class StartActivity extends Activity {
     private WebView webView;
+    private PlayCatalogProbe catalogProbe;
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
 
@@ -82,6 +83,7 @@ public class StartActivity extends Activity {
 
     @Override protected void onDestroy() {
         finishFileSelection(null);
+        if (catalogProbe != null) catalogProbe.close();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
@@ -144,6 +146,10 @@ public class StartActivity extends Activity {
         }
         if (savedState == null || webView.restoreState(savedState) == null) {
             webView.loadUrl(BuildConfig.STUDIO_URL);
+        }
+        if (PlayCatalogProbe.isEnabled(BuildConfig.STUDIO_PLAY_CHANNEL, getPackageName())) {
+            catalogProbe = new PlayCatalogProbe(this);
+            catalogProbe.start();
         }
     }
 
