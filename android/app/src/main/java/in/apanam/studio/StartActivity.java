@@ -23,6 +23,7 @@ import android.widget.TextView;
 
 public class StartActivity extends Activity {
     private WebView webView;
+    private StudioPlaySubscriptions playSubscriptions;
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
 
@@ -79,12 +80,15 @@ public class StartActivity extends Activity {
 
     @Override protected void onDestroy() {
         finishFileSelection(null);
+        if (playSubscriptions != null) playSubscriptions.close();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
 
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        playSubscriptions = new StudioPlaySubscriptions(this);
+        playSubscriptions.connect();
         webView = new WebView(this);
         webView.setBackgroundColor(Color.WHITE);
         WebSettings s = webView.getSettings();
