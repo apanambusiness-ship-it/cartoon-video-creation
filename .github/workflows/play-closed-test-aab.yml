@@ -1,6 +1,12 @@
 name: Build Play Closed Test AAB
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/play-billing-separation-20261216
+    paths:
+      - 'android/**'
+      - '.github/workflows/play-closed-test-aab.yml'
 permissions:
   contents: read
 jobs:
