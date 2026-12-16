@@ -1,6 +1,6 @@
 # APANAM AI Studio — Play Billing release gate
 
-Status: **NOT READY FOR PAID RELEASE**. This branch contains subscription product discovery and Play-WebView Cashfree suppression only. It does **not** implement purchase checkout, server verification, acknowledgement, or entitlements.
+Status: **SIGNED TEST BUILD AVAILABLE — NOT READY FOR PAID RELEASE**. Version 7 built successfully on 2026-12-16 (workflow run 49824632798, commit 914119c1fce0d6c626c44b946010968af37e5adb). AAB signature and original upload certificate were verified in CI. Native product discovery, a gated launch method, authenticated token verification scaffolding and entitlement storage exist, but checkout is not wired to a user action, verification is disabled, and no end-to-end purchase has been tested.
 
 ## Product configuration
 - Android package ID in Play Console: `in.apanam.studio` (from Console screenshots).
@@ -20,9 +20,9 @@ Status: **NOT READY FOR PAID RELEASE**. This branch contains subscription produc
 
 ## Current blockers
 - No verified production subscription product/base plan.
-- No verified Play purchase-token backend or entitlement integration.
-- No successful Android build/test in this work session.
+- Verification endpoint exists but billing remains disabled; Google Play service account credentials, account binding, and renewal/refund lifecycle processing are not verified.
+- Version 7 signed Android build succeeded; no device or Play purchase test has been completed. Artifact `APANAM-Play-Closed-Test-v7-AAB` is available in run 49824632798.
 - `android/app/build.gradle` defaults to test package `in.apanam.studio.test2`; release builds require the explicit owner-signed `STUDIO_PLAY_BUILD` environment and correct package ID.
-- Website checkout guards are defense in depth only. They do not replace policy review or server enforcement.
+- Version 7 opens the existing production GitHub Pages site, whose default-branch payment scripts do not contain the new Play marker guards. Do not distribute this AAB as a payment-safe Play release until the application uses a tested guarded site or the app independently blocks all external payment entry points. The test-branch website guards alone cannot protect the live WebView. Do not merge production without owner authorization.
 
 Do not merge this branch or submit an AAB as a functioning paid subscription release until the release gate is completed.
