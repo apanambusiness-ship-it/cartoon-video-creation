@@ -5,6 +5,9 @@ import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.QueryPurchasesParams;
+import java.util.List;
 import com.android.billingclient.api.PendingPurchasesParams;
 import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.QueryProductDetailsParams;
@@ -20,13 +23,24 @@ final class StudioPlaySubscriptions {
     private final Activity activity;
     private ProductDetails availableProduct;
     private boolean closed;
+    private PurchaseTokenListener tokenListener;
+
+    interface PurchaseTokenListener {
+        void onPurchasedToken(String token);
+    }
+
+    void setPurchaseTokenListener(PurchaseTokenListener listener) {
+        tokenListener = listener;
+    }
 
     StudioPlaySubscriptions(Activity activity) {
         this.activity = activity;
         client = BillingClient.newBuilder(activity)
             .setListener((result, purchases) -> {
-                // Intentionally do not grant access from a device-side callback.
-                // Purchase token verification and acknowledgement must be server-backed.
+                if (closed) return;
+                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    processPurchases(purchases);
+                }
             })
             .enablePendingPurchases(PendingPurchasesParams.newBuilder()
                 .enableOneTimeProducts().build())
@@ -43,6 +57,7 @@ final class StudioPlaySubscriptions {
             @Override public void onBillingSetupFinished(BillingResult result) {
                 if (!closed && result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
                     queryProduct();
+                    refreshPurchases();
                 }
             }
             @Override public void onBillingServiceDisconnected() {
@@ -65,6 +80,27 @@ final class StudioPlaySubscriptions {
                 && !details.getProductDetailsList().isEmpty()
                 ? details.getProductDetailsList().get(0) : null;
         });
+    }
+
+    void refreshPurchases() {
+        if (closed || !client.isReady()) return;
+        QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS).build();
+        client.queryPurchasesAsync(params, (result, purchases) -> {
+            if (!closed && result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                processPurchases(purchases);
+            }
+        });
+    }
+
+    private void processPurchases(List<Purchase> purchases) {
+        if (closed || purchases == null || tokenListener == null) return;
+        for (Purchase purchase : purchases) {
+            if (purchase.getPurchaseState() != Purchase.PurchaseState.PURCHASED) continue;
+            if (!purchase.getProducts().contains(PRODUCT_ID)) continue;
+            // Never grant premium or acknowledge locally. A logged-in server must verify.
+            tokenListener.onPurchasedToken(purchase.getPurchaseToken());
+        }
     }
 
     boolean isProductAvailable() { return availableProduct != null; }
@@ -98,6 +134,7 @@ final class StudioPlaySubscriptions {
     void close() {
         closed = true;
         availableProduct = null;
+        tokenListener = null;
         client.endConnection();
     }
 }
