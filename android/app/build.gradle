@@ -7,7 +7,7 @@ android {
  testOptions { unitTests.includeAndroidResources = true }
  buildTypes { release { minifyEnabled false } }
 }
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.17' }
+dependencies { implementation 'com.android.billingclient:billing:8.0.0'; implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.17' }
 
 def playBuild = System.getenv('STUDIO_PLAY_BUILD') == 'true'
 if (playBuild) {
