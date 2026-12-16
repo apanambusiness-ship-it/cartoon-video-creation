@@ -7,6 +7,7 @@ const fs=require('node:fs');
  const browser=await chromium.launch({headless:true,executablePath:process.env.STUDIO_CHROMIUM_PATH||undefined});
  try{
   const page=await browser.newPage({userAgent:'Mozilla/5.0 APANAMPlayAndroid/1',viewport:{width:390,height:800}});
+  const pageErrors=[];page.on('pageerror',err=>pageErrors.push(err.message));
   const fixture='<main class="admin-main"><form id="memberLogin"></form><div id="stage"></div><button id="download">Export</button><button id="saveProject">Save</button></main>';
   await page.route('https://studio.test/**',r=>r.fulfill({contentType:'text/html',body:fixture}));
   await page.goto('https://studio.test/membership.html');
@@ -57,6 +58,11 @@ const fs=require('node:fs');
   assert(!/₹10|₹100|Cashfree/.test(await page.locator('#studioPlanNotice').innerText()));
   assert(!/₹10|₹100|Cashfree/.test(await page.locator('#studioMemberPlans .plans').innerText()));
   assert(!/₹10|₹100|Cashfree/.test(await page.locator('.member-intro').innerText()));
+  await page.addScriptTag({path:path.resolve('studio-business-ui.js')});
+  await page.waitForFunction(()=>document.getElementById('studioBusinessMember')!==null);
+  assert.equal(await page.locator('#studioRegistrationLink').isVisible(),false);
+  assert(!/₹10|₹100|Cashfree/.test(await page.locator('#studioMemberPlans .plans').innerText()));
+  assert.deepEqual(pageErrors,[],'all app-channel code runs without asynchronous errors');
   await page.close();
   console.log('PASS: Play channel blocks new Cashfree checkout/AI top-up/AutoPay, retains old account balance, mandate controls and export rules; initial purchase prompts removed.');
  }finally{await browser.close();}
