@@ -18,6 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -47,10 +51,18 @@ jobs:
           STUDIO_UPLOAD_KEY_ALIAS: ${{ secrets.STUDIO_UPLOAD_KEY_ALIAS }}
           STUDIO_UPLOAD_KEY_PASSWORD: ${{ secrets.STUDIO_UPLOAD_KEY_PASSWORD }}
         run: |
-          sdkmanager "platforms;android-36" "build-tools;35.0.0"
           mkdir -p app/src/main/res/drawable
           cp ../apanam-app-icon-192.png app/src/main/res/drawable/studio_icon.png
           gradle --no-daemon :app:bundleRelease
+      - name: Verify AAB signature and expected upload certificate
+        working-directory: android
+        run: |
+          shopt -s nullglob
+          bundles=(app/build/outputs/bundle/release/*.aab)
+          test "${#bundles[@]}" -eq 1
+          jarsigner -verify "${bundles[0]}"
+          keytool -printcert -jarfile "${bundles[0]}" | grep -F '57:B2:31:C8:A8:61:99:25:65:4C:6E:8E:91:F1:4C:9B:0D:AC:7D:4B:85:18:58:09:1E:02:53:FF:30:16:C1:91' > /dev/null
+          echo "AAB signature matches expected upload certificate."
       - uses: actions/upload-artifact@v4
         with:
           name: APANAM-Play-Closed-Test-v7-AAB
