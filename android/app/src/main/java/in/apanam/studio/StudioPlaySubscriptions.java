@@ -17,6 +17,7 @@ final class StudioPlaySubscriptions {
     static final String PRODUCT_ID = "apanam_premium_monthly";
     private final BillingClient client;
     private ProductDetails availableProduct;
+    private boolean closed;
 
     StudioPlaySubscriptions(Activity activity) {
         client = BillingClient.newBuilder(activity)
@@ -30,13 +31,14 @@ final class StudioPlaySubscriptions {
     }
 
     void connect() {
+        if (closed) return;
         if (client.isReady()) {
             queryProduct();
             return;
         }
         client.startConnection(new BillingClientStateListener() {
             @Override public void onBillingSetupFinished(BillingResult result) {
-                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                if (!closed && result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
                     queryProduct();
                 }
             }
@@ -55,6 +57,7 @@ final class StudioPlaySubscriptions {
         QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
             .setProductList(Collections.singletonList(product)).build();
         client.queryProductDetailsAsync(params, (result, details) -> {
+            if (closed) return;
             availableProduct = result.getResponseCode() == BillingClient.BillingResponseCode.OK
                 && !details.getProductDetailsList().isEmpty()
                 ? details.getProductDetailsList().get(0) : null;
@@ -63,5 +66,9 @@ final class StudioPlaySubscriptions {
 
     boolean isProductAvailable() { return availableProduct != null; }
 
-    void close() { client.endConnection(); }
+    void close() {
+        closed = true;
+        availableProduct = null;
+        client.endConnection();
+    }
 }
