@@ -7,7 +7,7 @@ Public Shubh के लिए ₹1 प्रति शुरू हुए 100 �
 
 ## Membership और AI शुल्क
 
-- पहली Registration ₹10: सफल Live payment की पुष्टि पर पहली बार 15 दिन की अवधि। पुराने वैध trial बने रहेंगे; अवधि दोबारा शुरू नहीं होगी।
+- पहली Registration ₹10: सफल Live payment की पुष्टि पर पहली बार 7 दिन की अवधि। पुराने वैध trial बने रहेंगे; अवधि दोबारा शुरू नहीं होगी।
 - Monthly Manual plan ₹100 / 30 दिन: स्वयं renewal करें। Automatic debit नहीं है।
 - Poster/video के manual editor और AI generation अलग हैं। Export के लिए सक्रिय trial, membership या अधिकृत admin access चाहिए। Draft और JSON backup सेव करते रहें।
 - Paid AI poster, audio, video/cartoon/reel का शुल्क monthly plan में शामिल नहीं है। Provider और payment activation तक AI top-up तथा paid generation बंद हैं।

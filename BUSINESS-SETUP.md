@@ -4,8 +4,8 @@ This setup applies only to cartoon-video-creation and Supabase project jruxafztu
 
 ## Available now
 
-- Membership page: authenticated, verified accounts may start one free pre-launch trial of exactly 15 days. Repeating the request does not extend it.
-- Cashfree supports ₹10 Registration / 15-day trial and ₹100 Manual Studio / 30-day renewal. Production and sandbox entitlements are isolated. A previously used trial prevents repeat registration. Each payment requires an explicit checkout; no automatic debit is enabled. The manual editor currently remains open during launch preparation.
+- Membership page: authenticated, verified accounts may start one free pre-launch trial of exactly 15 days (historical; current paid registration is 7 days). Repeating the request does not extend it.
+- Cashfree supports ₹10 Registration / 7-day trial and ₹100 Manual Studio / 30-day renewal. Production and sandbox entitlements are isolated. A previously used trial prevents repeat registration. Each payment requires an explicit checkout; no automatic debit is enabled. The manual editor currently remains open during launch preparation.
 - Existing admin complimentary Manual Access remains available separately.
 - Admin → Business / Reminders: store provider maximum per-unit cost in rupees, provider name and 25–75% margin. The estimate rounds up from `cost / (1 - margin)`. Include provider tax, exchange rate, processing and failed-generation allowance in the cost. This estimate does not buy credits or call a paid provider.
 - Membership → Reminder preference: users can opt in/out of expiry emails. No marketing subscription is implied. SMS and automatic WhatsApp remain unavailable pending a provider and verified recipient numbers.

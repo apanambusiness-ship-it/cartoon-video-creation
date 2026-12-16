@@ -83,7 +83,7 @@ Account/profile now includes daily in-app expiring/expired business-membership n
 
 ## Business / reminders / private media verification (2026-10-02)
 
-- Trial is server-recorded once for verified users, exactly 15 days; current manual editor stays open during pre-launch. Payment remains disabled.
+- New ₹10 paid registration grants 7 days once; existing registered orders keep their recorded duration. ₹100 manual renewal remains 30 days.
 - Quotes round upward from maximum provider unit cost and margin; they do not debit a balance or call a paid provider.
 - Consent-bound 7/3/1/0-day reminder queue includes the later applicable trial/complimentary expiry; renewed/revoked/opted-out notices are skipped. Unknown provider outcomes are not resent automatically.
 - Private media limits: 10 MiB/file, 30 MiB and 30 files/user, 150 MiB pool. All downloads use a quota-controlled authenticated proxy (100 MiB / 20 requests per user per UTC day; 500 MiB pool/day). Aborted requests still consume quota.

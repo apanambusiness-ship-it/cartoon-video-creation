@@ -71,7 +71,7 @@ Complimentary membership रिकॉर्ड जुड़ा है। Payment
 
 `membership.html` पर user Login करके अपनी User ID admin को दे। Admin Workspace → Business users में अधिकृत admin उस UUID और 1–365 दिनों की अवधि को Save कर सकता है। यह complimentary manual membership का cloud रिकॉर्ड है, admin अधिकार या AI credits नहीं। नया grant पुरानी समाप्ति तारीख को आज से चुने दिनों तक बदल देता है। User केवल अपना membership रिकॉर्ड देख सकता है।
 
-₹10 Registration → 15 दिन trial और ₹100 Manual renewal → 30 दिन Cashfree checkout से उपलब्ध हैं। सफल production payment पर server validity देता है। Trial दोबारा नहीं मिलता; automatic debit नहीं है। Manual editor अभी launch preparation में खुला है; paid export enforcement लागू नहीं है।
+₹10 Registration → 7 दिन trial और ₹100 Manual renewal → 30 दिन Cashfree checkout से उपलब्ध हैं। सफल production payment पर server validity देता है। Trial दोबारा नहीं मिलता; automatic debit नहीं है। Manual editor अभी launch preparation में खुला है; paid export enforcement लागू नहीं है।
 
 ## Social Share और Caption
 
@@ -93,7 +93,7 @@ Admin के Validity reminder और Email खोलें केवल सं�
 
 ## अभी चालू न मानें
 
-Payment checkout/webhook, ₹10 activation/15-day paid trial, ₹100 subscription enforcement, prepaid AI credits, professional AI audio/video, MP4 conversion और video/audio cloud backup बाकी हैं। इन पर account/provider लागत तय किए बिना पैसे न लें। Manual editor अभी खुला है; complimentary membership status इसका paywall नहीं बनाता। Phone पर selection, microphone, audio/export और installation का अंतिम device परीक्षण जरूरी है।
+Payment checkout/webhook, ₹10 activation/7-day paid trial, ₹100 subscription enforcement, prepaid AI credits, professional AI audio/video, MP4 conversion और video/audio cloud backup बाकी हैं। इन पर account/provider लागत तय किए बिना पैसे न लें। Manual editor अभी खुला है; complimentary membership status इसका paywall नहीं बनाता। Phone पर selection, microphone, audio/export और installation का अंतिम device परीक्षण जरूरी है।
 
 ## Cloud poster slot खाली करना
 
