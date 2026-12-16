@@ -3,7 +3,7 @@
    Native app must integrate Google Play Billing separately. */
 (function(){
   var ua=navigator.userAgent||'';
-  var inPlayApp=/\bwv\b/i.test(ua)||!!window.APANAM_ANDROID_APP||!!window.AndroidBilling||!!window.ReactNativeWebView;
+  var inPlayApp=/APANAMPlayApp\/1/i.test(ua)||/\bwv\b/i.test(ua)||!!window.APANAM_ANDROID_APP||!!window.AndroidBilling||!!window.ReactNativeWebView;
   if(!inPlayApp)return;
   window.APANAM_PLAY_APP=true;
   document.addEventListener('DOMContentLoaded',function(){
