@@ -1,5 +1,5 @@
-// Google Play subscription verification endpoint. NOT DEPLOYED by committing this file.
-// Requires PLAY_SERVICE_ACCOUNT_JSON and database RPC studio_play_record_purchase.
+// Google Play subscription verification endpoint; deployed with billing disabled by default.
+// Requires PLAY_SERVICE_ACCOUNT_JSON, PLAY_BILLING_ENABLED=true, and database RPC.
 const origin = 'https://apanambusiness-ship-it.github.io';
 const cors = {'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers':'authorization,apikey,content-type', 'Access-Control-Allow-Methods':'POST,OPTIONS', 'Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:cors});
@@ -25,7 +25,9 @@ Deno.serve(async req=>{
   if(Deno.env.get('PLAY_BILLING_ENABLED')!=='true')return reply({error:'Play billing verification not enabled'},503);
   const authorization=req.headers.get('authorization')||'';
   if(!/^Bearer\s+\S+$/.test(authorization))return reply({error:'Login required'},401);
-  const url=Deno.env.get('SUPABASE_URL'),anon=Deno.env.get('SUPABASE_ANON_KEY'),service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const url=Deno.env.get('SUPABASE_URL');
+  const anon=Deno.env.get('SUPABASE_ANON_KEY')||JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')||'{}').default;
+  const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')||'{}').default;
   if(!url||!anon||!service)return reply({error:'Server not configured'},503);
   try{
     const body=await req.text();
@@ -46,9 +48,8 @@ Deno.serve(async req=>{
     if(!item)return reply({error:'Subscription product mismatch'},403);
     const expiry=Date.parse(item.expiryTime);
     const state=String(purchase.subscriptionState||'');
-    const eligible=['SUBSCRIPTION_STATE_ACTIVE','SUBSCRIPTION_STATE_IN_GRACE_PERIOD','SUBSCRIPTION_STATE_CANCELED'].includes(state) && Number.isFinite(expiry) && expiry>Date.now();
-    // Database RPC must atomically enforce UNIQUE purchase_token ownership, idempotency,
-    // product/expiry checks and entitlement revocation. Fail closed until deployed.
+    const eligible=purchase.subscriptionState!=='SUBSCRIPTION_STATE_PENDING' && ['SUBSCRIPTION_STATE_ACTIVE','SUBSCRIPTION_STATE_IN_GRACE_PERIOD','SUBSCRIPTION_STATE_CANCELED'].includes(state) && Number.isFinite(expiry) && expiry>Date.now();
+    // The restricted RPC atomically enforces purchase token ownership and idempotency.
     const save=await fetch(url+'/rest/v1/rpc/studio_play_record_purchase',{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify({p_user_id:user.id,p_purchase_token:purchaseToken,p_product_id:item.productId,p_expiry_time:item.expiryTime,p_subscription_state:state,p_is_eligible:eligible}),signal:AbortSignal.timeout(12000)});
     if(!save.ok)return reply({error:'Subscription persistence unavailable'},503);
     const record=await save.json().catch(()=>null);
