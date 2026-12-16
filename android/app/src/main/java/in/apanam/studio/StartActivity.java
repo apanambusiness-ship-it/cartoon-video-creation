@@ -88,6 +88,14 @@ public class StartActivity extends Activity {
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         playSubscriptions = new StudioPlaySubscriptions(this);
+        playSubscriptions.setPurchaseTokenListener(token -> runOnUiThread(() -> {
+            if (webView == null || webView.getUrl() == null) return;
+            Uri page = Uri.parse(webView.getUrl());
+            if (!"https".equals(page.getScheme()) || !"apanambusiness-ship-it.github.io".equals(page.getHost())
+                    || !"/cartoon-video-creation/membership.html".equals(page.getPath())) return;
+            String js = "window.APANAM_PLAY_VERIFY_TOKEN && window.APANAM_PLAY_VERIFY_TOKEN(" + org.json.JSONObject.quote(token) + ");";
+            webView.evaluateJavascript(js, null);
+        }));
         playSubscriptions.connect();
         webView = new WebView(this);
         webView.setBackgroundColor(Color.WHITE);
