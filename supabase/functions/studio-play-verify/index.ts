@@ -53,6 +53,11 @@ Deno.serve(async req=>{
     if(!save.ok)return reply({error:'Subscription persistence unavailable'},503);
     const record=await save.json().catch(()=>null);
     if(record!==true)return reply({error:'Subscription ownership not confirmed'},409);
-    return reply({verified:true,active:eligible,expiresAt:item.expiryTime,state,acknowledgementRequired:purchase.acknowledgementState==='ACKNOWLEDGEMENT_STATE_PENDING'});
+    if(eligible && purchase.acknowledgementState==='ACKNOWLEDGEMENT_STATE_PENDING'){
+      const acknowledge='https://androidpublisher.googleapis.com/androidpublisher/v3/applications/in.apanam.studio/purchases/subscriptions/apanam_premium_monthly/tokens/'+encodeURIComponent(purchaseToken)+':acknowledge';
+      const ack=await fetch(acknowledge,{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(12000)});
+      if(!ack.ok)return reply({error:'Subscription acknowledgement failed; retry verification'},503);
+    }
+    return reply({verified:true,active:eligible,expiresAt:item.expiryTime,state,acknowledgementRequired:false});
   }catch{return reply({error:'Verification unavailable'},503);}
 });
