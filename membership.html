@@ -3,7 +3,7 @@
    Native app must integrate Google Play Billing separately. */
 (function(){
   var ua=navigator.userAgent||'';
-  var inPlayApp=/APANAMPlayApp\/1/i.test(ua)||/\bwv\b/i.test(ua)||!!window.APANAM_ANDROID_APP||!!window.AndroidBilling||!!window.ReactNativeWebView;
+  var inPlayApp=/APANAMPlayApp\/1/i.test(ua);
   if(!inPlayApp)return;
   window.APANAM_PLAY_APP=true;
   window.APANAM_PLAY_VERIFY_TOKEN=async function(purchaseToken){
@@ -22,6 +22,7 @@
         var node=document.getElementById(id);
         if(node){node.querySelectorAll('button,input,select').forEach(function(x){x.disabled=true});node.hidden=true;}
       });
+      var notice=document.getElementById('studioPlanNotice');if(notice)notice.hidden=true;
       var plans=document.getElementById('studioMemberPlans');
       if(plans)plans.hidden=true;
       if(!document.getElementById('apanamPlayBillingNotice')){

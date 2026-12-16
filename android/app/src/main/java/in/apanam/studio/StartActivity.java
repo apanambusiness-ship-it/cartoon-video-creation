@@ -16,6 +16,13 @@ import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.HashMap;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -26,6 +33,28 @@ public class StartActivity extends Activity {
     private StudioPlaySubscriptions playSubscriptions;
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
+
+    private WebResourceResponse restrictedResponse(String text, String mime, int status) {
+        Map<String,String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse(mime, "UTF-8", status, status == 403 ? "Forbidden" : "Unavailable", headers,
+                new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private WebResourceResponse interceptPayment(WebResourceRequest request) {
+        String url = request.getUrl().toString();
+        if (PlayPaymentPolicy.blockRequest(url)) return restrictedResponse("External payment is disabled in this Play app.", "text/plain", 403);
+        String asset = PlayPaymentPolicy.bundledAsset(url);
+        if (asset == null || !"GET".equals(request.getMethod())) return null;
+        try {
+            String mime = asset.endsWith(".html") ? "text/html" : "application/javascript";
+            Map<String,String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, getAssets().open("playweb/" + asset));
+        } catch (java.io.IOException e) {
+            return restrictedResponse("Payment-safe app page unavailable; update the app.", "text/plain", 503);
+        }
+    }
 
     private void finishFileSelection(Uri[] files) {
         ValueCallback<Uri[]> callback = pendingFiles;
@@ -118,7 +147,25 @@ public class StartActivity extends Activity {
                 return chooseFiles(callback, params);
             }
         });
+        if (Build.VERSION.SDK_INT >= 24) {
+            ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                    return interceptPayment(request);
+                }
+            });
+        }
         webView.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return interceptPayment(request);
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                if (PlayPaymentPolicy.blockRequest(url) || (request.isForMainFrame() && !PlayPaymentPolicy.allowMainNavigation(url))) {
+                    Toast.makeText(StartActivity.this, "यह बाहरी लिंक Play ऐप में उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                return false;
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 if (url != null && url.startsWith("https://apanambusiness-ship-it.github.io/cartoon-video-creation/membership.html")) {
                     playSubscriptions.refreshPurchases();
