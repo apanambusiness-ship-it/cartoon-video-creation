@@ -49,7 +49,9 @@ function adminize(){
  const plans=document.getElementById('studioMemberPlans');if(plans){const h=plans.querySelector(':scope>h2');if(h)h.textContent='Plans';}
 }
 let current='',registered=false,manualMenu=false;
-function available(id){const section=document.getElementById(id);return !!section&&section.parentElement===root;}
+const playApp=/APANAMPlayApp\/1/i.test(navigator.userAgent||'');
+const playExcluded=new Set(['studioPayments','studioAutoPay','studioMemberPlans','studioAiBalance']);
+function available(id){if(playApp&&playExcluded.has(id))return false;const section=document.getElementById(id);return !!section&&section.parentElement===root;}
 function choose(id,{focus=false}={}){
  if(!available(id))id='studioMemberAccount';
  current=id;
@@ -71,7 +73,7 @@ function render(){
   if(!icon){icon=document.createElement('span');icon.className='member-nav-icon';icon.setAttribute('aria-hidden','true');strong.append(icon,document.createElement('span'));}
   icon.textContent=icons[id]||'•';strong.lastElementChild.textContent=label;
   b.querySelector('small').textContent=description;
-  b.hidden=!available(id)||(!adminMode&&!registered&&id==='studioBusinessMember');
+  b.hidden=!available(id)||(!playApp&&!adminMode&&!registered&&id==='studioBusinessMember');
  }
  for(const b of nav.querySelectorAll('button[data-target]'))if(!groups.some(row=>row[0]===b.dataset.target))b.hidden=true;
  if(!available(current))choose('studioMemberAccount');
