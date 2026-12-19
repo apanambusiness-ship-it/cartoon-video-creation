@@ -102,7 +102,7 @@ async function verifyPlayPurchase(purchaseToken){
  if(typeof purchaseToken!=='string'||purchaseToken.length<8||purchaseToken.length>4096)throw Error('Invalid Play purchase token');
  const uid=session?.user?.id,token=await access();
  if(!uid)throw Error('पहले login करें।');
- const data=await request('/functions/v1/studio-play-verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purchaseToken}),signal:AbortSignal.timeout(45000)},token);
+ const data=await request('/functions/v1/studio-play-verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purchaseToken,protocol:'production-v1'}),signal:AbortSignal.timeout(45000)},token);
  if(session?.user?.id!==uid)throw Error('Account बदल गया। फिर जाँचें।');
  return data;
 }
