@@ -7,18 +7,20 @@ const pair=await webcrypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusL
 const pem='-----BEGIN PRIVATE KEY-----\n'+Buffer.from(await webcrypto.subtle.exportKey('pkcs8',pair.privateKey)).toString('base64')+'\n-----END PRIVATE KEY-----';
 env.set('PLAY_SERVICE_ACCOUNT_JSON',JSON.stringify({client_email:'mock@example.invalid',private_key:pem}));
 env.set('SUPABASE_URL','https://mock.invalid');env.set('SUPABASE_ANON_KEY','mock');env.set('PLAY_ACCOUNT_BINDING_SECRET','mock-secret-for-tests-not-a-real-key');env.set('PLAY_BILLING_TEST_USER_IDS','user-a');
-let user='user-a', active=true, purchase={}, acks=0;
+let user='user-a', active=true, purchase={}, acks=0, records=[], ackFails=false;
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status});
 globalThis.fetch=async (url,opts)=>{
  if(url.endsWith('/auth/v1/user'))return json({id:user});
  if(url==='https://oauth2.googleapis.com/token')return json({access_token:'mock'});
  if(url.endsWith('/subscriptions/apanam_premium_monthly'))return json({basePlans:[{basePlanId:'monthly-auto',state:active?'ACTIVE':'DRAFT',autoRenewingBasePlanType:{billingPeriodDuration:'P1M'}}]});
- if(url.endsWith(':acknowledge')){acks++;return json({});}
+ if(url.endsWith(':acknowledge')){acks++;if(ackFails)return json({},503);purchase.acknowledgementState='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';return json({});}
+ if(url.endsWith('/rpc/studio_play_record_purchase')){records.push(JSON.parse(opts.body));return json(true);}
+ if(url.includes('/rest/v1/studio_play_purchases?'))return json(records.length?[{user_id:records.at(-1).p_user_id,expiry_time:records.at(-1).p_expiry_time}]:[]);
  if(url.includes('/subscriptionsv2/tokens/'))return json(purchase);
  throw Error('Unexpected network request');
 };
 await import('../../supabase/functions/studio-play-verify/index.ts');
-const call=async body=>{const r=await handler(new Request('https://mock.invalid',{method:'POST',headers:{authorization:'Bearer mock'},body:JSON.stringify(body)}));return [r.status,await r.json()]};
+const call=async (body,credential='mock')=>{const r=await handler(new Request('https://mock.invalid',{method:'POST',headers:{authorization:'Bearer '+credential},body:JSON.stringify(body)}));return [r.status,await r.json()]};
 assert.equal((await call({action:'prepare'}))[0],503);
 env.set('PLAY_BILLING_ENABLED','true');
 assert.equal((await call({action:'prepare'}))[0],503);
@@ -35,3 +37,36 @@ purchase.lineItems[0].offerDetails.basePlanId='wrong';assert.equal((await call(v
 purchase.lineItems[0].offerDetails.basePlanId='monthly-auto';
 const [verified,result]=await call(verify);assert.equal(verified,200);assert.equal(result.test,true);assert.equal(result.active,false);assert.equal(result.testEligible,true);assert.equal(acks,1);
 console.log('Play verifier: 9 fail-closed / account-binding / test-only checks passed.');
+
+
+assert.equal(records.length,0);
+env.set('PLAY_BILLING_TEST_ONLY','false');
+assert.equal((await call({action:'prepare',protocol:'production-v1'}))[0],503);
+env.set('PLAY_BILLING_PRODUCTION_ENABLED','true');
+const reconcileSecret='mock-reconciliation-secret-for-tests-only';
+env.set('PLAY_RECONCILE_SECRET',reconcileSecret);
+env.set('SUPABASE_SERVICE_ROLE_KEY','mock-service');
+assert.equal((await call({action:'prepare'}))[0],409);
+const liveProtocol={protocol:'production-v1'};
+const [liveStatus,liveReady]=await call({action:'prepare',...liveProtocol});
+assert.equal(liveStatus,200);assert.equal(liveReady.testOnly,false);assert.equal(liveReady.production,true);
+const [testStatus,testResult]=await call({...verify,...liveProtocol});
+assert.equal(testStatus,200);assert.equal(testResult.active,false);assert.equal(records.length,0);
+delete purchase.testPurchase;
+purchase.acknowledgementState='ACKNOWLEDGEMENT_STATE_PENDING';
+ackFails=true;
+assert.equal((await call({...verify,...liveProtocol}))[0],503);
+assert.equal(records.at(-1).p_is_eligible,false);
+ackFails=false;
+const [realStatus,realResult]=await call({...verify,...liveProtocol});
+assert.equal(realStatus,200);assert.equal(realResult.active,true);assert.equal(records.at(-1).p_is_eligible,true);
+assert.equal((await call({action:'reconcile',...verify}))[0],403);
+purchase.subscriptionState='SUBSCRIPTION_STATE_ON_HOLD';
+const [holdStatus,holdResult]=await call({action:'reconcile',...verify},reconcileSecret);
+assert.equal(holdStatus,200);assert.equal(holdResult.active,false);assert.equal(records.at(-1).p_is_eligible,false);
+purchase.subscriptionState='SUBSCRIPTION_STATE_CANCELED';
+assert.equal((await call({action:'reconcile',...verify},reconcileSecret))[1].active,true);
+purchase.lineItems[0].expiryTime=new Date(Date.now()-60000).toISOString();
+assert.equal((await call({action:'reconcile',...verify},reconcileSecret))[1].active,false);
+assert.equal(records.at(-1).p_is_eligible,false);
+console.log('Production gate, test isolation, failed acknowledgement, verified entitlement, authenticated reconciliation, hold, cancellation and expiry checks passed.');
