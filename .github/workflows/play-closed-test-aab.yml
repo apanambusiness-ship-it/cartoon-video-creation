@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/play-billing-separation-20261216
+      - fix/play-production-readiness-20261219
     paths:
       - 'android/**'
       - '.github/workflows/play-closed-test-aab.yml'
@@ -37,6 +38,7 @@ jobs:
         run: |
           node --check studio-cloud.js
           node android/tests/play-verifier-check.mjs
+          node android/tests/play-rtdn-check.mjs
       - name: Verify signing secrets are configured
         env:
           KEYSTORE_B64: ${{ secrets.STUDIO_UPLOAD_KEYSTORE_BASE64 }}
@@ -55,8 +57,8 @@ jobs:
         env:
           STUDIO_PLAY_BUILD: 'true'
           STUDIO_PLAY_APPLICATION_ID: in.apanam.studio
-          STUDIO_PLAY_VERSION_CODE: '9'
-          STUDIO_PLAY_VERSION_NAME: 0.9-closed-test
+          STUDIO_PLAY_VERSION_CODE: '10'
+          STUDIO_PLAY_VERSION_NAME: 1.0-release-candidate
           STUDIO_PLAY_START_URL: https://apanambusiness-ship-it.github.io/cartoon-video-creation/
           STUDIO_UPLOAD_KEYSTORE: ${{ runner.temp }}/upload-keystore.jks
           STUDIO_UPLOAD_STORE_PASSWORD: ${{ secrets.STUDIO_UPLOAD_STORE_PASSWORD }}
@@ -79,7 +81,7 @@ jobs:
           echo "AAB signature matches expected upload certificate."
       - uses: actions/upload-artifact@v4
         with:
-          name: APANAM-Play-Closed-Test-v9-AAB
+          name: APANAM-Play-Release-Candidate-v10-AAB
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 7
