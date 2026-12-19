@@ -38,9 +38,9 @@ async function getPurchase(token:string,access:string) {
   return fetch(googleBase+'/purchases/subscriptionsv2/tokens/'+encodeURIComponent(token),{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(15000)});
 }
 function serviceHeaders(key:string) {return {apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};}
-async function storePurchase(url:string,key:string,user:string,token:string,details:ReturnType<typeof purchaseDetails>) {
+async function storePurchase(url:string,key:string,user:string,token:string,details:ReturnType<typeof purchaseDetails>,observedAt:string) {
   if(!details)return false;
-  const response=await fetch(url+'/rest/v1/rpc/studio_play_record_purchase',{method:'POST',headers:serviceHeaders(key),body:JSON.stringify({p_user_id:user,p_purchase_token:token,p_product_id:productId,p_expiry_time:details.expiryTime,p_subscription_state:details.state,p_is_eligible:details.eligible}),signal:AbortSignal.timeout(10000)});
+  const response=await fetch(url+'/rest/v1/rpc/studio_play_record_purchase_v2',{method:'POST',headers:serviceHeaders(key),body:JSON.stringify({p_user_id:user,p_purchase_token:token,p_product_id:productId,p_expiry_time:details.expiryTime,p_subscription_state:details.state,p_is_eligible:details.eligible,p_observed_at:observedAt}),signal:AbortSignal.timeout(10000)});
   return response.ok&&await response.json()===true;
 }
 async function sameSecret(supplied:string,expected:string) {
@@ -76,7 +76,8 @@ Deno.serve(async req=>{
       const rows=await lookup.json();
       if(!Array.isArray(rows)||rows.length!==1)return reply({updated:false,reason:'unregistered_purchase'},200);
       const access=await googleToken();
-      const result=await getPurchase(purchaseToken,access);
+      const observedAt=new Date().toISOString();
+    const result=await getPurchase(purchaseToken,access);
       if(!result.ok)return reply({error:'Google Play reconciliation unavailable'},503);
       const purchase=await result.json();
       if(purchase.testPurchase!==undefined||purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId!==await accountBinding(rows[0].user_id,secret))return reply({error:'Purchase account mismatch'},403);
@@ -84,7 +85,7 @@ Deno.serve(async req=>{
       if(!details)return reply({error:'Subscription product mismatch'},403);
       // Acknowledge after durable recording on initial verify, never during background refresh.
       if(details.eligible&&purchase.acknowledgementState!=='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED')return reply({error:'Purchase acknowledgement pending'},503);
-      if(!await storePurchase(url,service,rows[0].user_id,purchaseToken,details))return reply({error:'Purchase update unavailable'},503);
+      if(!await storePurchase(url,service,rows[0].user_id,purchaseToken,details,observedAt))return reply({error:'Purchase update unavailable'},503);
       return reply({updated:true,active:details.eligible,state:details.state});
     }
     if(!/^Bearer\s+\S+$/.test(authorization))return reply({error:'Login required'},401);
@@ -105,6 +106,7 @@ Deno.serve(async req=>{
       if(!Array.isArray(product.basePlans)||!product.basePlans.some((p:any)=>p.basePlanId===basePlanId&&p.state==='ACTIVE'&&p.autoRenewingBasePlanType))return reply({error:'Monthly Play plan not active'},503);
       return reply({ready:true,testOnly,accountBinding:binding,production:live});
     }
+    const observedAt=new Date().toISOString();
     const result=await getPurchase(purchaseToken,access);
     if(!result.ok)return reply({error:'Google Play verification unsuccessful'},502);
     const purchase=await result.json();
@@ -117,7 +119,7 @@ Deno.serve(async req=>{
     // Keep test purchases out of the production table. Persist an ineligible row before ack
     // so a failed acknowledgement never grants access; retries remain idempotent.
     if(!isTest&&details.eligible&&purchase.acknowledgementState==='ACKNOWLEDGEMENT_STATE_PENDING'){
-      if(!await storePurchase(url,service,user.id,purchaseToken,{...details,eligible:false}))return reply({error:'Purchase storage unavailable'},503);
+      if(!await storePurchase(url,service,user.id,purchaseToken,{...details,eligible:false},observedAt))return reply({error:'Purchase storage unavailable'},503);
     }
     if(details.eligible&&purchase.acknowledgementState==='ACKNOWLEDGEMENT_STATE_PENDING'){
       const ack=await fetch(googleBase+'/purchases/subscriptions/'+productId+'/tokens/'+encodeURIComponent(purchaseToken)+':acknowledge',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(12000)});
@@ -125,7 +127,7 @@ Deno.serve(async req=>{
     }else if(details.eligible&&purchase.acknowledgementState!=='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED'){
       return reply({error:'Unrecognized acknowledgement status'},503);
     }
-    if(!isTest&&!await storePurchase(url,service,user.id,purchaseToken,details))return reply({error:'Purchase storage unavailable'},503);
+    if(!isTest&&!await storePurchase(url,service,user.id,purchaseToken,details,observedAt))return reply({error:'Purchase storage unavailable'},503);
     return reply({verified:true,test:isTest,active:!isTest&&details.eligible,testEligible:isTest&&details.eligible,expiresAt:details.expiryTime,state:details.state,acknowledgementRequired:false});
   }catch{return reply({error:'Verification unavailable'},503);}
 });
