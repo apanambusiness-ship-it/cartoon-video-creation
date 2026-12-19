@@ -60,6 +60,7 @@ public class StartActivity extends Activity {
         final long epoch = ++checkoutEpoch;
         new Thread(() -> {
             String binding = null;
+            boolean testMode = true;
             HttpsURLConnection connection = null;
             try {
                 connection = (HttpsURLConnection) new URL("https://jruxafztuvenabqlzefz.supabase.co/functions/v1/studio-play-verify").openConnection();
@@ -72,29 +73,51 @@ public class StartActivity extends Activity {
                 connection.setRequestProperty("Content-Type", "application/json");
                 connection.setDoOutput(true);
                 try (java.io.OutputStream out = connection.getOutputStream()) {
-                    out.write("{\"action\":\"prepare\"}".getBytes(StandardCharsets.UTF_8));
+                    out.write("{\"action\":\"prepare\",\"protocol\":\"production-v1\"}".getBytes(StandardCharsets.UTF_8));
                 }
                 if (connection.getResponseCode() == 200) {
                     try (java.io.InputStream in = connection.getInputStream()) {
                         byte[] buf = new byte[4096]; int n; java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
                         while ((n = in.read(buf)) != -1) { if (data.size() + n > 16384) throw new java.io.IOException(); data.write(buf, 0, n); }
                         JSONObject response = new JSONObject(data.toString("UTF-8"));
-                        if (response.optBoolean("ready") && response.optBoolean("testOnly")) binding = response.optString("accountBinding", null);
+                        if (response.optBoolean("ready")) {
+                            boolean test = response.optBoolean("testOnly", false);
+                            boolean production = response.optBoolean("production", false);
+                            if (test != production) {
+                                binding = response.optString("accountBinding", null);
+                                testMode = test;
+                            }
+                        }
                     }
                 }
             } catch (Exception ignored) { /* Fail closed; never log credentials. */ }
             finally { if (connection != null) connection.disconnect(); }
             final String result = binding;
+            final boolean isTest = testMode;
             runOnUiThread(() -> {
                 if (destroyed || epoch != checkoutEpoch) return;
                 checkoutPending = false;
                 if (!trustedMembership(webView.getUrl())) return;
-                if (result == null) { playStatus("Google Play test checkout अभी तैयार नहीं है। कोई भुगतान नहीं लिया गया।"); return; }
-                com.android.billingclient.api.BillingResult response = playSubscriptions.launchSubscription(result);
-                if (response == null || response.getResponseCode() != com.android.billingclient.api.BillingClient.BillingResponseCode.OK) {
-                    playSubscriptions.connect();
-                    playStatus("Google Play plan अभी उपलब्ध नहीं है। थोड़ी देर बाद दोबारा जाँचें।");
-                } else playStatus("Google Play checkout खोला गया। केवल test payment method का उपयोग करें।");
+                if (result == null) { playStatus("Google Play checkout अभी तैयार नहीं है। कोई भुगतान नहीं लिया गया।"); return; }
+                checkoutPending = true;
+                android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                    .setTitle(isTest ? "Google Play परीक्षण" : "Google Play सदस्यता")
+                    .setMessage(isTest ? "केवल license tester और test payment method का उपयोग करें। वास्तविक भुगतान न करें।" : "यह मासिक सशुल्क सदस्यता है। अंतिम मूल्य और नवीनीकरण की जानकारी Google Play पर देखें।")
+                    .setNegativeButton("रद्द करें", (d, w) -> playStatus("Checkout रद्द किया गया।"))
+                    .setPositiveButton("आगे बढ़ें", (d, w) -> {
+                        if (destroyed || epoch != checkoutEpoch || !trustedMembership(webView.getUrl())) return;
+                        com.android.billingclient.api.BillingResult response = playSubscriptions.launchSubscription(result);
+                        if (response == null || response.getResponseCode() != com.android.billingclient.api.BillingClient.BillingResponseCode.OK) {
+                            playSubscriptions.connect();
+                            playStatus("Google Play plan अभी उपलब्ध नहीं है। थोड़ी देर बाद दोबारा जाँचें।");
+                        } else playStatus(isTest ? "केवल test payment method का उपयोग करें।" : "Google Play पर मूल्य और सदस्यता की शर्तें देखें।");
+                    }).create();
+                dialog.setOnDismissListener(d -> {
+                    if (epoch == checkoutEpoch) checkoutPending = false;
+                    // Restore button on cancellation, including Android back.
+                    if (!destroyed && epoch == checkoutEpoch && !dialog.isShowing()) webView.evaluateJavascript("var b=document.getElementById('apanamPlaySubscribe');if(b)b.disabled=false;", null);
+                });
+                dialog.show();
             });
         }, "play-prepare").start();
     }
