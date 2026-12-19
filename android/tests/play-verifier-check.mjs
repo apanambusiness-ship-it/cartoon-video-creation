@@ -14,7 +14,7 @@ globalThis.fetch=async (url,opts)=>{
  if(url==='https://oauth2.googleapis.com/token')return json({access_token:'mock'});
  if(url.endsWith('/subscriptions/apanam_premium_monthly'))return json({basePlans:[{basePlanId:'monthly-auto',state:active?'ACTIVE':'DRAFT',autoRenewingBasePlanType:{billingPeriodDuration:'P1M'}}]});
  if(url.endsWith(':acknowledge')){acks++;if(ackFails)return json({},503);purchase.acknowledgementState='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';return json({});}
- if(url.endsWith('/rpc/studio_play_record_purchase')){records.push(JSON.parse(opts.body));return json(true);}
+ if(url.endsWith('/rpc/studio_play_record_purchase_v2')){records.push(JSON.parse(opts.body));return json(true);}
  if(url.includes('/rest/v1/studio_play_purchases?'))return json(records.length?[{user_id:records.at(-1).p_user_id,expiry_time:records.at(-1).p_expiry_time}]:[]);
  if(url.includes('/subscriptionsv2/tokens/'))return json(purchase);
  throw Error('Unexpected network request');
