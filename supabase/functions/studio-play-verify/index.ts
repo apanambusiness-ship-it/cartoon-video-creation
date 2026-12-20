@@ -70,7 +70,16 @@ Deno.serve(async req=>{
     if(action!=='prepare'&&!validToken(purchaseToken))return reply({error:'Invalid purchase token'},400);
     // Called only by an authenticated server-side RTDN relay or scheduler, never by the browser.
     if(action==='reconcile'){
-      if(!live||!authorization.startsWith('Bearer ')||!await sameSecret(authorization.slice(7),reconciliationSecret))return reply({error:'Not authorized'},403);
+      if(reconciliationSecret.length<32||!authorization.startsWith('Bearer ')||!await sameSecret(authorization.slice(7),reconciliationSecret))return reply({error:'Not authorized'},403);
+      // In test mode confirm the event against Play, without writing any live entitlement.
+      if(testOnly){
+        const result=await getPurchase(purchaseToken,await googleToken());
+        if(!result.ok)return reply({error:'Google Play test lookup unavailable'},503);
+        const purchase=await result.json();
+        if(!purchase?.testPurchase||typeof purchase.testPurchase!=='object'||Array.isArray(purchase.testPurchase))return reply({error:'Expected a license test'},403);
+        return reply({updated:false,reason:'license_test'});
+      }
+      if(!live)return reply({error:'Not authorized'},403);
       const lookup=await fetch(url+'/rest/v1/studio_play_purchases?select=user_id,expiry_time&purchase_token=eq.'+encodeURIComponent(purchaseToken)+'&limit=1',{headers:serviceHeaders(service),signal:AbortSignal.timeout(10000)});
       if(!lookup.ok)return reply({error:'Purchase lookup unavailable'},503);
       const rows=await lookup.json();
