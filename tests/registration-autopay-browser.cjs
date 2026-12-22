@@ -7,7 +7,9 @@ const {chromium}=require('playwright'),assert=require('assert/strict'),path=requ
   window.calls=[];window.paid=false;
   window.APANAM_CLOUD={user:()=>({id:'owner'}),authReady:Promise.resolve(),paidMemberships:async()=>[],paymentRequest:async(a,b)=>{
    calls.push({a,b});
-   if(a==='status')return {enabled:true,registration_enabled:true,configured:true,environment:'sandbox',registration:paid?{paid:true,order_id:'apn_test'}:null};
+   if(a==='status')return {enabled:true,registration_enabled:true,configured:true,environment:'sandbox',
+    plans:[{plan:'registration',amount_paise:1000,duration_days:7},{plan:'manual',amount_paise:10000,duration_days:30}],
+    registration:paid?{paid:true,order_id:'apn_test'}:null};
    if(a==='create')return {order_id:'apn_test',payment_session_id:'pay-session',environment:'sandbox'};
    throw Error(a);
   }};
