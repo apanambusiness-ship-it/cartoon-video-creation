@@ -25,6 +25,15 @@ add.onclick=()=>{
  status.textContent=scenes.length+' सीन जुड़ गए। अब हर सीन में फोटो, कैप्शन और समय बदलें। मुफ्त हिंदी ऑडियो टूल सभी सीन की आवाज़ बना सकता है; मौजूदा ऑडियो हो तो उसकी पुष्टि करें।';
 };
 discard.onclick=()=>{clear();box.remove();};
-audio.onclick=()=>{const button=document.getElementById('makeTextAudio');if(button){button.scrollIntoView({behavior:'smooth',block:'center'});button.focus();}else status.textContent='Text से हिंदी आवाज़ टूल एडिटर में खोजें।';};
-const h=root.querySelector('h1');if(h)h.after(box);else root.prepend(box);
+audio.onclick=()=>{
+ const button=document.getElementById('makeTextAudio');
+ if(!button){status.textContent='Text से हिंदी आवाज़ टूल नहीं मिला। ऊपर आवाज़ टैब खोलकर देखें।';return;}
+ // The simplified editor hides all other workspace pages; scrolling alone cannot reveal the tool.
+ window.APANAM_VIDEO_WORKSPACE?.show('voice');
+ const panel=button.closest('section');
+ if(panel){panel.hidden=false;panel.classList.remove('collapsed');panel.querySelector(':scope > h2')?.setAttribute('aria-expanded','true');}
+ button.scrollIntoView({behavior:'smooth',block:'center'});button.focus({preventScroll:true});
+ status.textContent='मुफ्त Text से हिंदी आवाज़ टूल खोल दिया गया है। सभी scenes की हिंदी आवाज़ बनाएँ दबाएँ।';
+};
+const quick=root.querySelector('.video-frequent-actions');if(quick)quick.after(box);else root.prepend(box);
 })();
