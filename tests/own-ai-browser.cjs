@@ -13,8 +13,8 @@ const origin='https://apanam-test.example';
     const req=route.request(),u=new URL(req.url());
     if(u.origin===origin){
       const file=u.pathname==='/own-ai.html'?'own-ai.html':u.pathname==='/own-ai.js'?'own-ai.js':null;
-      if(u.pathname==='/cartoon-video.html')return route.fulfill({status:200,contentType:'text/html',body:'<section class="controls"><h1>Mock Cartoon Video</h1><button id="makeTextAudio">Audio</button></section><script src="/own-ai-video-import.js"></script>'});
-      if(u.pathname==='/own-ai-video-import.js')return route.fulfill({status:200,contentType:'application/javascript',body:fs.readFileSync(path.join(root,'own-ai-video-import.js'))});
+      if(u.pathname==='/cartoon-video.html')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><section class="controls"><h1>Mock Cartoon Video</h1><button id="makeTextAudio">Audio</button></section><script src="/own-ai-video-import.js"></script>'});
+      if(u.pathname==='/own-ai-video-import.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'own-ai-video-import.js'))});
       if(file)return route.fulfill({status:200,contentType:file.endsWith('.html')?'text/html; charset=utf-8':'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,file))});
       return route.fulfill({status:404,body:'not found'});
     }
