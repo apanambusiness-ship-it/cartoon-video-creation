@@ -13,6 +13,8 @@ const origin='https://apanam-test.example';
     const req=route.request(),u=new URL(req.url());
     if(u.origin===origin){
       const file=u.pathname==='/own-ai.html'?'own-ai.html':u.pathname==='/own-ai.js'?'own-ai.js':null;
+      if(u.pathname==='/cartoon-video.html')return route.fulfill({status:200,contentType:'text/html',body:'<section class="controls"><h1>Mock Cartoon Video</h1><button id="makeTextAudio">Audio</button></section><script src="/own-ai-video-import.js"></script>'});
+      if(u.pathname==='/own-ai-video-import.js')return route.fulfill({status:200,contentType:'application/javascript',body:fs.readFileSync(path.join(root,'own-ai-video-import.js'))});
       if(file)return route.fulfill({status:200,contentType:file.endsWith('.html')?'text/html; charset=utf-8':'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,file))});
       return route.fulfill({status:404,body:'not found'});
     }
@@ -25,9 +27,16 @@ const origin='https://apanam-test.example';
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
     requests.push({path:u.pathname,body:req.postDataJSON(),auth:req.headers().authorization});
     if(u.pathname==='/api/v1/auth/keys')return route.fulfill({status:200,headers,body:JSON.stringify({key:'sk-or-v1-mock-user'})});
+    if(u.pathname==='/api/v1/models')return route.fulfill({status:200,headers,body:JSON.stringify({data:[
+      {id:'mock/zero:free',name:'Free',pricing:{prompt:'0',completion:'0',request:'0'},architecture:{input_modalities:['text'],output_modalities:['text']}},
+      {id:'mock/paid',pricing:{prompt:'0',completion:'0'},architecture:{input_modalities:['text'],output_modalities:['text']}},
+      {id:'mock/nonzero:free',pricing:{prompt:'0',completion:'0',request:'1'},architecture:{input_modalities:['text'],output_modalities:['text']}}
+      ]})});
+    if(u.pathname==='/api/v1/chat/completions'&&req.postDataJSON().model==='mock/zero:free')return route.fulfill({status:200,headers,body:JSON.stringify({model:'mock/zero:free',choices:[{message:{content:'### **सीन 1: पहला**\nनमस्ते <img src=x onerror=alert(1)>\n### **सीन 2: दूसरा**\nधन्यवाद'}}],usage:{cost:0}})});
     if(u.pathname==='/api/v1/chat/completions')return route.fulfill({status:200,headers,body:JSON.stringify({model:'mock:free',choices:[{message:{content:'नमस्ते, यह परीक्षण उत्तर है।'}}],usage:{cost:0}})});
     return route.fulfill({status:400,headers,body:'{}'});
    });
+   await context.addInitScript(()=>{window.APANAM_CARTOON_PROJECT={append(scenes,clips){window.mockAppended={scenes,clips};return true;}}});
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/own-ai.html');await page.locator('#localTopic').fill('गाँव');await page.locator('#localStory').click();assert.match(await page.locator('#localResult').innerText(),/गाँव/);assert.equal(requests.length,0);
    assert.equal(await page.locator('#generate').isDisabled(),true);assert.equal(await page.locator('#imageGenerate').isDisabled(),true);
@@ -40,7 +49,24 @@ const origin='https://apanam-test.example';
    assert.equal(await page.locator('#privacyConsent').isChecked(),false);
    await page.locator('#disconnect').click();assert.equal(await page.locator('#generate').isDisabled(),true);assert.equal(await page.locator('#prompt').inputValue(),'');
    assert.equal(await page.evaluate(()=>localStorage.length),0);assert.equal(await page.evaluate(()=>sessionStorage.length),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   assert.deepEqual(errors,[]);await context.close();
+   assert.deepEqual(errors,[]);
+   await page.locator('#connect').click();await page.locator('#accountStatus').filter({hasText:'आपका OpenRouter अकाउंट कनेक्ट है'}).waitFor({timeout:15000});
+   await page.locator('#refreshFree').click();await page.locator('#freeModel option[value="mock/zero:free"]').waitFor({state:'attached'});
+   assert.equal(await page.locator('#freeModel option').count(),2);
+   await page.locator('#freeModel').selectOption('mock/zero:free');await page.locator('#task').selectOption({label:'कार्टून वीडियो स्क्रिप्ट और सीन'});
+   await page.locator('#prompt').fill('जंगल की कहानी');await page.locator('#privacyConsent').check();await page.locator('#generate').click();
+   await page.locator('#sceneTools').waitFor({state:'visible'});
+   assert.equal(await page.locator('#sceneDrafts .scene-draft').count(),2);
+   assert.equal(await page.locator('#result h3').count(),2);
+   assert.equal(await page.locator('#result img').count(),0,'model output cannot inject HTML');
+   const last=requests.at(-1);assert.equal(last.body.model,'mock/zero:free');assert.equal(last.body.provider.max_price.request,0);assert.equal(last.body.provider.allow_fallbacks,false);
+   await page.locator('#sceneDrafts textarea').first().fill('संपादित कैप्शन');
+   await page.locator('#sendScenes').click();await page.waitForURL(origin+'/cartoon-video.html');await page.locator('#ownAiImport').waitFor();
+   assert.equal(await page.evaluate(()=>window.mockAppended),undefined,'no automatic append');
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('apanam-own-ai-scenes-v1').includes('sk-or-')),false);
+   await page.getByRole('button',{name:'वीडियो में सीन जोड़ें'}).click();
+   assert.equal(await page.evaluate(()=>window.mockAppended.scenes[0].caption),'संपादित कैप्शन');
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('apanam-own-ai-scenes-v1')),null);assert.deepEqual(errors,[]);await context.close();
    console.log('PASS: real Chromium mock OAuth/free-only beta, '+viewport.width+'px');
   }
  }finally{await browser.close();}
