@@ -11,6 +11,6 @@ Build: JDK17, Gradle8.13, Android SDK36, AGP8.13.2. Before local build copy `../
 
 Before Play submission: owner-controlled signing, origin association using Play app-signing certificate, eligible billing solution for digital membership/AI, actual device/export/share tests, deletion cleanup rehearsal, current Play Console target/test/Data Safety requirements. Debug APK is for private testing only. Unsigned AAB cannot be uploaded as a finished release.
 
-Test package `in.apanam.studio.test2` remains unchanged; version 3 contains the picker fix. The CI debug signing key may differ from an installed test build. Do not uninstall a working app before exporting local designs.
+Test package `in.apanam.studio.test2` remains unchanged; version 4 includes a Hindi retry screen for main-page network/server failures, without changing the WebView data store; version 3 introduced the picker fix. The CI debug signing key may differ from an installed test build. Do not uninstall a working app before exporting local designs.
 
 Release preparation, store listing draft, Data Safety inventory and real-phone checklist: [PLAY-RELEASE-PREP.md](PLAY-RELEASE-PREP.md).

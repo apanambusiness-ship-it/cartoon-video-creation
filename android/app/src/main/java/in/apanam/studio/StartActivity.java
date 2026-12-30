@@ -16,13 +16,18 @@ import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.view.Gravity;
 
 public class StartActivity extends Activity {
     private WebView webView;
+    private boolean loadErrorVisible;
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
 
@@ -69,8 +74,10 @@ public class StartActivity extends Activity {
     }
 
     private void navigateBack() {
-        if (webView != null && webView.canGoBack()) webView.goBack();
-        else finish();
+        if (webView != null && webView.canGoBack()) {
+            if (loadErrorVisible) restoreWebView();
+            webView.goBack();
+        } else finish();
     }
 
     // Legacy devices do not have OnBackInvokedDispatcher.
@@ -106,7 +113,10 @@ public class StartActivity extends Activity {
         });
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) showLoadError(error != null ? error.getDescription().toString() : "Unknown error");
+                if (request.isForMainFrame()) showLoadError(request.getUrl());
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
+                if (request.isForMainFrame() && error.getStatusCode() >= 500) showLoadError(request.getUrl());
             }
         });
         setContentView(webView);
@@ -128,14 +138,60 @@ public class StartActivity extends Activity {
         }
     }
 
-    private void showLoadError(String detail) {
+    static String retryUrl(Uri failedUrl) {
+        if (failedUrl != null && "https".equalsIgnoreCase(failedUrl.getScheme())
+                && failedUrl.getHost() != null && !failedUrl.getHost().isEmpty()
+                && failedUrl.getUserInfo() == null) return failedUrl.toString();
+        return BuildConfig.STUDIO_URL;
+    }
+
+    private void restoreWebView() {
+        if (!loadErrorVisible) return;
+        loadErrorVisible = false;
+        setContentView(webView);
+        webView.requestApplyInsets();
+    }
+
+    void showLoadError(Uri failedUrl) {
+        if (isFinishing() || isDestroyed()) return;
+        final String retry = retryUrl(failedUrl);
+        loadErrorVisible = true;
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        panel.setBackgroundColor(Color.WHITE);
+        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+        panel.setPadding(padding, padding, padding, padding);
+
         TextView message = new TextView(this);
-        message.setText("APANAM AI Studio could not load.\n\n" + detail + "\n\nCheck internet connection and Android System WebView, then reopen the app.");
+        message.setText("APANAM AI Studio खुल नहीं पाया।\nइंटरनेट कनेक्शन जाँचें और दोबारा कोशिश करें।");
         message.setTextSize(18);
+        message.setGravity(Gravity.CENTER);
         message.setTextColor(Color.BLACK);
-        message.setPadding(48, 64, 48, 64);
-        message.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(message);
+        panel.addView(message, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button retryButton = new Button(this);
+        retryButton.setText("दोबारा कोशिश करें");
+        retryButton.setTag("studio-retry");
+        retryButton.setOnClickListener(v -> {
+            if (!loadErrorVisible) return;
+            restoreWebView();
+            webView.loadUrl(retry);
+        });
+        panel.addView(retryButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(panel);
+        if (Build.VERSION.SDK_INT >= 30) {
+            panel.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout());
+                view.setPadding(padding + safe.left, padding + safe.top,
+                        padding + safe.right, padding + safe.bottom);
+                return WindowInsets.CONSUMED;
+            });
+            panel.requestApplyInsets();
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
