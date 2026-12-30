@@ -1,15 +1,18 @@
 (()=>{'use strict';
+const PAID_LIVE=false; // Enable only after real provider tests and owner approval.
 const $=id=>document.getElementById(id), root='https://openrouter.ai/api/v1/', pendingKey='apanam-own-ai-pkce-v1', FREE='openrouter/free';
 let key='',busy=false,connecting=false,loading=false,models=new Map(),result='',generation=0;
 let imageModels=new Map(), imageEndpoints=new Map(), imageLoading=false, imageVersion=0, imageUrl='';
 const note=(id,msg)=>{$(id).textContent=msg;};
 function sync(){
  const paid=$('mode').value==='paid';
+ $('paidModeOption').disabled=!PAID_LIVE;
+ $('paidAvailability').hidden=PAID_LIVE;
  $('paidPanel').hidden=!paid;
  $('connect').disabled=connecting||busy||!!key;
  $('disconnect').disabled=!key||busy;
  $('refreshModels').disabled=loading||busy||!key;
- $('generate').disabled=!key||busy||connecting||!$('prompt').value.trim()||!$('privacyConsent').checked||(paid&&(!models.has($('model').value)||!$('paidConsent').checked));
+ $('generate').disabled=!key||busy||connecting||!$('prompt').value.trim()||!$('privacyConsent').checked||(paid&&(!PAID_LIVE||!models.has($('model').value)||!$('paidConsent').checked));
  $('mode').disabled=$('model').disabled=$('task').disabled=$('prompt').disabled=$('privacyConsent').disabled=$('paidConsent').disabled=busy;
  $('copy').disabled=!result||busy;
  $('clear').disabled=busy;
@@ -67,7 +70,7 @@ function paidModel(m){
  return {id:m.id,name:String(m.name||m.id),prompt:p*1e6,completion:c*1e6};
 }
 async function refreshModels(){
- if(loading||busy||!key)return;
+ if(!PAID_LIVE||loading||busy||!key)return;
  const seq=generation;loading=true;$('paidConsent').checked=false;models.clear();$('model').replaceChildren(new Option('मॉडल चुनें',''));note('rates','OpenRouter से दरें लोड हो रही हैं…');sync();
  try{
  const data=await json('models');
@@ -87,7 +90,7 @@ function clear(){
 async function generate(){
  if(busy||!key||!$('privacyConsent').checked)return;
  const prompt=$('prompt').value.trim(),paid=$('mode').value==='paid',m=models.get($('model').value);
- if(!prompt||prompt.length>2000||paid&&(!m||!$('paidConsent').checked))return;
+ if(!prompt||prompt.length>2000||paid&&(!PAID_LIVE||!m||!$('paidConsent').checked))return;
  if(/(sk-or-|sb_secret_|password\s*[:=]|otp\s*[:=]|\b\d{16}\b)/i.test(prompt)){note('status','कृपया निजी credentials हटाएँ।');return;}
  busy=true;result='';note('result','');note('usage','');note('status','जवाब तैयार हो रहा है…');sync();
  const seq=generation;
@@ -119,11 +122,11 @@ window.addEventListener('pagehide',()=>{key='';generation++;imageVersion++;clear
 window.addEventListener('pageshow',e=>{if(e.persisted){disconnect();}});
 
 function syncImage(){
- const active=!!key&&!busy;
+ const active=PAID_LIVE&&!!key&&!busy;
  $('imageCatalog').disabled=!active||imageLoading;
  $('imageModel').disabled=!active||imageLoading||!imageModels.size;
  $('imageProvider').disabled=!active||imageLoading||!imageEndpoints.size;
- $('imagePrompt').disabled=busy;$('imageConsent').disabled=busy;
+ $('imagePrompt').disabled=!PAID_LIVE||busy;$('imageConsent').disabled=!PAID_LIVE||busy;
  $('imageGenerate').disabled=!active||imageLoading||!$('imagePrompt').value.trim()||!$('imageConsent').checked||!imageEndpoints.has($('imageProvider').value);
 }
 function clearImageOutput(){
@@ -147,7 +150,7 @@ function fixedImageEndpoint(e){
  return {slug,name:String(e.provider_name||slug),price};
 }
 async function fetchImageCatalog(){
- if(!key||busy||imageLoading)return;
+ if(!PAID_LIVE||!key||busy||imageLoading)return;
  const seq=++imageVersion;imageLoading=true;imageModels.clear();imageEndpoints.clear();$('imageModel').replaceChildren(new Option('मॉडल चुनें',''));$('imageProvider').replaceChildren(new Option('प्रदाता चुनें',''));$('imageConsent').checked=false;note('imageQuote','उपलब्ध इमेज मॉडल लोड हो रहे हैं…');sync();
  try{
  const res=await json('images/models');
@@ -160,7 +163,7 @@ async function fetchImageCatalog(){
  }catch(e){if(seq===imageVersion)note('imageQuote',e.message);}finally{imageLoading=false;sync();}
 }
 async function fetchImageEndpoints(){
- if(!key||busy||imageLoading)return;
+ if(!PAID_LIVE||!key||busy||imageLoading)return;
  const id=$('imageModel').value,seq=++imageVersion;imageEndpoints.clear();$('imageProvider').replaceChildren(new Option('प्रदाता चुनें',''));$('imageConsent').checked=false;
  if(!imageModels.has(id)){note('imageQuote','मॉडल चुनें।');sync();return;}
  imageLoading=true;note('imageQuote','प्रदाता की दर जाँची जा रही है…');sync();
@@ -186,7 +189,7 @@ function displayImage(item){
  imageUrl=URL.createObjectURL(new Blob([bytes],{type:item.media_type}));$('imagePreview').src=imageUrl;$('imagePreview').hidden=false;$('imageDownload').href=imageUrl;$('imageDownload').download='apanam-ai-image.'+formats[item.media_type];$('imageDownload').hidden=false;
 }
 async function generateImage(){
- if(!key||busy||imageLoading||!$('imageConsent').checked)return;
+ if(!PAID_LIVE||!key||busy||imageLoading||!$('imageConsent').checked)return;
  const id=$('imageModel').value,sel=imageEndpoints.get($('imageProvider').value),prompt=$('imagePrompt').value.trim(),seq=generation;
  if(!imageModels.has(id)||!sel||!prompt||prompt.length>1000)return;
  if(/(sk-or-|sb_secret_|password\s*[:=]|otp\s*[:=]|\b\d{16}\b)/i.test(prompt)){note('imageStatus','कृपया निजी credentials हटाएँ।');return;}

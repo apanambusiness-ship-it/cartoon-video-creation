@@ -11,3 +11,6 @@
 - References: https://openrouter.ai/docs/guides/overview/auth/oauth and https://openrouter.ai/docs/guides/routing/model-variants/free and https://openrouter.ai/docs/guides/routing/provider-selection
 
 Image release verification: mock tests cover model discovery, exclusion of complex price models, per-request consent, fresh quote drift, single provider/no fallback, output preview/download and disconnect. Real image generation with a consenting user key must still be tested before production. Official API: https://openrouter.ai/docs/guides/overview/multimodal/image-generation
+
+## Free beta rollout
+`PAID_LIVE=false` by default: paid text and image model discovery/generation blocked in UI and code. The optional suggested OAuth security limit is $0.01, not a charge; the user may modify it on the provider authorization screen. Public beta is for local outlines and free-only individual-account text inference. Existing paid Studio operations are not changed. Deploy via GitHub Pages only after mock/browser checks; real user OAuth and free inference verification remain necessary; do not switch `PAID_LIVE` to `true` before authorized real paid testing and approval. Future commercial deployment must respect GitHub Pages acceptable use restrictions.
