@@ -2,6 +2,7 @@
 const PAID_LIVE=false; // Enable only after real provider tests and owner approval.
 const $=id=>document.getElementById(id), root='https://openrouter.ai/api/v1/', pendingKey='apanam-own-ai-pkce-v1', FREE='openrouter/free';
 let key='',busy=false,connecting=false,loading=false,models=new Map(),result='',generation=0;
+let freeModels=new Map(),freeLoading=false,drafts=[];
 let imageModels=new Map(), imageEndpoints=new Map(), imageLoading=false, imageVersion=0, imageUrl='';
 const note=(id,msg)=>{$(id).textContent=msg;};
 function sync(){
@@ -9,6 +10,12 @@ function sync(){
  $('paidModeOption').disabled=!PAID_LIVE;
  $('paidAvailability').hidden=PAID_LIVE;
  $('paidPanel').hidden=!paid;
+ $('freeModelPanel').hidden=paid;
+ $('freeModel').disabled=busy||freeLoading;
+ $('refreshFree').disabled=busy||freeLoading;
+ $('sendScenes').disabled=busy||!drafts.length;
+ $('listenScenes').disabled=busy||!drafts.length;
+
  $('connect').disabled=connecting||busy||!!key;
  $('disconnect').disabled=!key||busy;
  $('refreshModels').disabled=loading||busy||!key;
@@ -62,6 +69,25 @@ function disconnect(){
  note('accountStatus','स्थानीय कनेक्शन हट गया। OpenRouter Key settings से कुंजी revoke कर सकते हैं।');note('rates','दरें लोड नहीं हुईं।');sync();
 }
 const rate=v=>v===null||v===undefined||v===''?NaN:Number(v);
+function freeModel(m){
+ if(typeof m?.id!=='string'||!validSlug.test(m.id)||!m.id.endsWith(':free'))return null;
+ const zero=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number(v)===0;
+ if(!zero(m.pricing?.prompt)||!zero(m.pricing?.completion)||Object.values(m.pricing).some(v=>!zero(v)))return null;
+ if(!m.architecture?.input_modalities?.includes('text')||!m.architecture?.output_modalities?.includes('text'))return null;
+ return {id:m.id,name:String(m.name||m.id)};
+}
+async function refreshFree(){
+ if(freeLoading||busy)return;
+ freeLoading=true;freeModels.clear();$('freeModel').replaceChildren(new Option('स्वचालित · केवल मुफ्त मॉडल',FREE));$('freeModel').value=FREE;$('privacyConsent').checked=false;
+ note('freeModelStatus','मुफ्त मॉडल की सूची जाँची जा रही है…');sync();
+ try{
+ const data=await json('models');
+ for(const row of (Array.isArray(data.data)?data.data:[]).map(freeModel).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name))){
+ if(freeModels.has(row.id))continue;freeModels.set(row.id,row);$('freeModel').add(new Option(row.name+' — '+row.id,row.id));
+ }
+ note('freeModelStatus',freeModels.size?'केवल शून्य सूची दर वाले :free टेक्स्ट मॉडल दिख रहे हैं। उपलब्धता बदल सकती है।':'अभी अलग मुफ्त मॉडल नहीं मिले। स्वचालित मुफ्त राउटर इस्तेमाल करें।');
+ }catch(e){note('freeModelStatus',e.message+' स्वचालित मुफ्त विकल्प अभी भी उपलब्ध है।');}finally{freeLoading=false;sync();}
+}
 function paidModel(m){
  if(typeof m.id!=='string'||m.id.includes(':free')||m.id.startsWith('openrouter/'))return null;
  const p=rate(m.pricing?.prompt),c=rate(m.pricing?.completion),r=rate(m.pricing?.request??0);
@@ -84,27 +110,91 @@ function showRates(){
  const m=models.get($('model').value);$('paidConsent').checked=false;
  note('rates',m?'इनपुट अधिकतम $'+m.prompt.toFixed(6)+' / 10 लाख टोकन · आउटपुट अधिकतम $'+m.completion.toFixed(6)+' / 10 लाख टोकन · अलग प्रति-अनुरोध शुल्क $0।':'मॉडल चुनें।');sync();
 }
+const sceneHeader=/^\s*(?:#{1,6}\s*)?(?:\*{1,2})?\s*(?:सीन|दृश्य|scene)\s*[0-9०-९]+\s*[:.)\-–—]?\s*(.*)$/i;
+const cleanText=s=>String(s).replace(/\*\*|__|^#{1,6}\s*/g,'').trim();
+function inlineText(parent,line){
+ // Text nodes only; model output is never interpreted as HTML or executable links.
+ const parts=String(line).split(/(\*\*[^*\n]+\*\*)/g);
+ for(const part of parts){
+ if(!part)continue;
+ if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);parent.append(b);}
+ else parent.append(document.createTextNode(part));
+ }
+}
+function renderAnswer(answer){
+ const area=$('result');area.replaceChildren();
+ for(const line of answer.split(/\r?\n/)){
+ if(!line.trim())continue;
+ if(/^\s*[-*_]{3,}\s*$/.test(line)){area.append(document.createElement('hr'));continue;}
+ const heading=line.match(/^\s*#{1,6}\s+(.+)/)||line.match(/^\s*(\*\*.+\*\*)\s*$/)||(sceneHeader.test(line)?[line,line]:null);
+ const node=document.createElement(heading?'h3':'p');
+ inlineText(node,heading?cleanText(heading[1]):line);area.append(node);
+ }
+}
+function extractScenes(answer){
+ const rows=[];let current=null;
+ for(const line of answer.split(/\r?\n/)){
+ const match=line.match(sceneHeader);
+ if(match){if(current)rows.push(current);current={title:cleanText(match[1])||'दृश्य',lines:[]};continue;}
+ if(current&&line.trim()&&!/^\s*[-*_]{3,}\s*$/.test(line))current.lines.push(cleanText(line).replace(/^\*|\*$/g,''));
+ }
+ if(current)rows.push(current);
+ return rows.slice(0,10).map(row=>({title:row.title.slice(0,80),caption:row.lines.join(' ').trim().slice(0,220),duration:8})).filter(row=>row.caption);
+}
+function resetDrafts(){drafts=[];$('sceneDrafts').replaceChildren();$('sceneTools').hidden=true;window.speechSynthesis?.cancel();}
+function buildDrafts(answer){
+ resetDrafts();
+ drafts=extractScenes(answer);
+ if(!drafts.length)return;
+ const root=$('sceneDrafts');
+ drafts.forEach((scene,i)=>{
+ const card=document.createElement('div');card.className='scene-draft';
+ const heading=document.createElement('h4');heading.textContent='सीन '+(i+1);
+ const title=document.createElement('input');title.type='text';title.maxLength=80;title.value=scene.title;title.setAttribute('aria-label','सीन '+(i+1)+' शीर्षक');title.oninput=()=>{scene.title=title.value;};
+ const caption=document.createElement('textarea');caption.maxLength=220;caption.value=scene.caption;caption.setAttribute('aria-label','सीन '+(i+1)+' कैप्शन');caption.oninput=()=>{scene.caption=caption.value;};
+ card.append(heading,title,caption);root.append(card);
+ });
+ $('sceneTools').hidden=false;note('sceneStatus','एडिटर में भेजने से पहले शीर्षक और कैप्शन जाँचें। केवल चुने हुए दृश्य टेक्स्ट भेजे जाएँगे; API कुंजी नहीं।');
+}
+function listenDrafts(){
+ const synth=window.speechSynthesis;
+ const voice=synth?.getVoices().find(v=>v.localService&&/^hi(?:[-_]|$)/i.test(v.lang));
+ if(!voice){note('sceneStatus','इस डिवाइस में स्थानीय हिंदी आवाज़ नहीं मिली। कार्टून एडिटर में मुफ्त हिंदी मशीन आवाज़ बनाएँ।');return;}
+ synth.cancel();
+ const utterance=new SpeechSynthesisUtterance(drafts.map(s=>s.caption).join(' । '));utterance.voice=voice;utterance.lang=voice.lang;utterance.rate=.95;synth.speak(utterance);
+ note('sceneStatus','स्थानीय आवाज़ का पूर्वावलोकन। वीडियो की ऑडियो फ़ाइल एडिटर में बनाएं।');
+}
+function sendDrafts(){
+ if(!drafts.length||busy)return;
+ const scenes=drafts.map(s=>({title:s.title.trim().slice(0,80),caption:s.caption.trim().slice(0,220),duration:8}));
+ if(scenes.some(s=>!s.title||!s.caption)){note('sceneStatus','हर सीन का शीर्षक और कैप्शन भरें।');return;}
+ try{sessionStorage.setItem('apanam-own-ai-scenes-v1',JSON.stringify({version:1,created:Date.now(),scenes}));location.assign('cartoon-video.html');}
+ catch{note('sceneStatus','ब्राउज़र में सीन भेजना संभव नहीं हुआ। उत्तर कॉपी करके एडिटर खोलें।');}
+}
 function clear(){
- result='';$('prompt').value='';$('privacyConsent').checked=false;$('paidConsent').checked=false;note('result','आपका उत्तर यहाँ आएगा।');note('status','');note('usage','');sync();
+ resetDrafts();result='';$('prompt').value='';$('privacyConsent').checked=false;$('paidConsent').checked=false;note('result','आपका उत्तर यहाँ आएगा।');note('status','');note('usage','');sync();
 }
 async function generate(){
  if(busy||!key||!$('privacyConsent').checked)return;
- const prompt=$('prompt').value.trim(),paid=$('mode').value==='paid',m=models.get($('model').value);
+ const prompt=$('prompt').value.trim(),paid=$('mode').value==='paid',m=models.get($('model').value),selectedFree=$('freeModel').value;
+ if(!paid&&selectedFree!==FREE&&!freeModels.has(selectedFree)){note('status','कृपया सत्यापित मुफ्त मॉडल चुनें।');return;}
  if(!prompt||prompt.length>2000||paid&&(!PAID_LIVE||!m||!$('paidConsent').checked))return;
  if(/(sk-or-|sb_secret_|password\s*[:=]|otp\s*[:=]|\b\d{16}\b)/i.test(prompt)){note('status','कृपया निजी credentials हटाएँ।');return;}
- busy=true;result='';note('result','');note('usage','');note('status','जवाब तैयार हो रहा है…');sync();
+ busy=true;resetDrafts();result='';note('result','');note('usage','');note('status','जवाब तैयार हो रहा है…');sync();
  const seq=generation;
  try{
  if(paid){
  const info=(await json('key',{},true)).data;
  if(!info||typeof info.limit!=='number'||info.limit<=0||info.limit>10||typeof info.limit_remaining!=='number'||info.limit_remaining<=0)throw Error('पेड उपयोग के लिए OpenRouter पर सकारात्मक और अधिकतम $10 की सीमित API कुंजी चाहिए। Key settings में सीमा जाँचें।');
  }
- const body={model:paid?m.id:FREE,messages:[{role:'user',content:'कार्य: '+$('task').value+'\nअनुरोध: '+prompt}],max_tokens:512,stream:false,provider:paid?{allow_fallbacks:false,max_price:{prompt:m.prompt,completion:m.completion,request:0}}:{allow_fallbacks:false,max_price:{prompt:0,completion:0,request:0}}};
+ const scriptTask=$('task').value==='कार्टून वीडियो स्क्रिप्ट और सीन';
+ const guide=scriptTask?'\nमौलिक पात्रों वाली कहानी लिखें। हर दृश्य नई लाइन में "सीन 1: शीर्षक" जैसे शीर्षक से शुरू करें, फिर छोटा (220 अक्षरों तक) हिंदी कैप्शन या संवाद दें।': '';
+ const body={model:paid?m.id:selectedFree,messages:[{role:'user',content:'कार्य: '+$('task').value+'\nअनुरोध: '+prompt+guide}],max_tokens:scriptTask&&!paid?1024:512,stream:false,provider:paid?{allow_fallbacks:false,max_price:{prompt:m.prompt,completion:m.completion,request:0}}:{allow_fallbacks:false,max_price:{prompt:0,completion:0,request:0}}};
  const response=await json('chat/completions',{method:'POST',body:JSON.stringify(body)},true);
  if(seq!==generation)return;
  const answer=response.choices?.[0]?.message?.content;
  if(typeof answer!=='string'||!answer.trim())throw Error('प्रदाता ने टेक्स्ट उत्तर नहीं लौटाया।');
- result=answer;note('result',result);
+ result=answer;renderAnswer(result);buildDrafts(result);
  const cost=response.usage?.cost;
  note('usage','मॉडल: '+(response.model||body.model)+' · '+(typeof cost==='number'&&Number.isFinite(cost)?'OpenRouter द्वारा रिपोर्ट किया गया खर्च: $'+cost.toFixed(8):'खर्च की पुष्टि OpenRouter Activity में करें।'));
  note('status',!paid&&typeof cost==='number'&&cost>0?'चेतावनी: मुफ्त अनुरोध पर provider ने खर्च रिपोर्ट किया; OpenRouter Activity जाँचें।':'जवाब तैयार है।');
@@ -113,12 +203,13 @@ async function generate(){
 }
 function local(kind){
  const t=$('localTopic').value.trim();note('localResult',!t?'पहले विषय लिखें।':kind==='story'?'शीर्षक: '+t+'\n1. पात्र और स्थान का परिचय।\n2. समस्या या लक्ष्य।\n3. पहला प्रयास और बाधा।\n4. समाधान की कोशिश।\n5. परिणाम और सीख।':'विषय: '+t+'\nमुख्य शीर्षक: [स्पष्ट फायदा]\nविवरण: [उत्पाद या सेवा की विशेषता]\nऑफर: [सत्यापित कीमत और तारीख]\nCTA: [संपर्क या खरीदने का तरीका]');}
+$('refreshFree').onclick=refreshFree;$('freeModel').onchange=()=>{$('privacyConsent').checked=false;sync();};$('sendScenes').onclick=sendDrafts;$('listenScenes').onclick=listenDrafts;$('stopSpeech').onclick=()=>window.speechSynthesis?.cancel();
 $('connect').onclick=connect;$('disconnect').onclick=disconnect;$('refreshModels').onclick=refreshModels;$('model').onchange=showRates;$('generate').onclick=generate;$('clear').onclick=clear;
 $('mode').onchange=()=>{$('paidConsent').checked=false;$('privacyConsent').checked=false;sync();if($('mode').value==='paid'&&key&&!models.size)refreshModels();};
 for(const id of ['prompt','privacyConsent','paidConsent','task'])$(id).addEventListener('input',()=>{if(id==='prompt'||id==='task'){$('paidConsent').checked=false;$('privacyConsent').checked=false;}sync();});
 $('copy').onclick=async()=>{if(!result)return;try{await navigator.clipboard.writeText(result);note('status','उत्तर कॉपी हुआ।');}catch{note('status','कॉपी नहीं हो सका; उत्तर चुनकर कॉपी करें।');}};
 $('localStory').onclick=()=>local('story');$('localAd').onclick=()=>local('ad');
-window.addEventListener('pagehide',()=>{key='';generation++;imageVersion++;clearImageOutput();});
+window.addEventListener('pagehide',()=>{window.speechSynthesis?.cancel();key='';generation++;imageVersion++;clearImageOutput();});
 window.addEventListener('pageshow',e=>{if(e.persisted){disconnect();}});
 
 function syncImage(){
