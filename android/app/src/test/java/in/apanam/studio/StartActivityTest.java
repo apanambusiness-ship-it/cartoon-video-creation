@@ -5,6 +5,9 @@ import android.content.Intent;
 import android.content.ClipData;
 import android.net.Uri;
 import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.widget.Button;
+import android.view.ViewGroup;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -65,6 +68,23 @@ public class StartActivityTest {
   Intent multiple = new Intent(); multiple.setClipData(clips);
   assertArrayEquals(new Uri[]{first, second}, StartActivity.selectedFiles(Activity.RESULT_OK, multiple));
   assertNull(StartActivity.selectedFiles(Activity.RESULT_OK, new Intent().setData(Uri.parse("file:///private/data"))));
+ }
+ @Test public void failedPageCanRetryWithoutRecreatingApp() {
+  StartActivity a = Robolectric.buildActivity(StartActivity.class).setup().get();
+  ViewGroup root = a.findViewById(android.R.id.content);
+  WebView original = (WebView) root.getChildAt(0);
+  String failed = BuildConfig.STUDIO_URL + "own-ai.html";
+  a.showLoadError(Uri.parse(failed));
+  Button retry = root.findViewWithTag("studio-retry");
+  assertNotNull(retry);
+  assertTrue(retry.performClick());
+  assertSame(original, root.getChildAt(0));
+  assertEquals(failed, shadowOf(original).getLastLoadedUrl());
+ }
+ @Test public void retryRejectsUnsafeSchemes() {
+  assertEquals(BuildConfig.STUDIO_URL, StartActivity.retryUrl(null));
+  assertEquals(BuildConfig.STUDIO_URL, StartActivity.retryUrl(Uri.parse("file:///data/local")));
+  assertEquals(BuildConfig.STUDIO_URL, StartActivity.retryUrl(Uri.parse("javascript:alert(1)")));
  }
  @Test public void studioUrlIsHttps() { assertTrue(BuildConfig.STUDIO_URL.startsWith("https://")); }
 }
