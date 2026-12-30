@@ -1,0 +1,30 @@
+(()=>{
+'use strict';
+const storageKey='apanam-own-ai-scenes-v1',api=window.APANAM_CARTOON_PROJECT,root=document.querySelector('.controls');
+if(!api||!root)return;
+let pending;
+try{pending=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{return;}
+if(!pending)return;
+const age=Date.now()-pending.created;
+if(pending.version!==1||!Number.isFinite(age)||age<0||age>30*60*1000||!Array.isArray(pending.scenes)||!pending.scenes.length||pending.scenes.length>10||pending.scenes.some(s=>!s||typeof s.title!=='string'||!s.title.trim()||s.title.length>80||typeof s.caption!=='string'||!s.caption.trim()||s.caption.length>220)){
+ try{sessionStorage.removeItem(storageKey);}catch{}return;
+}
+const plain=s=>s.replace(/</g,'‹').replace(/>/g,'›');
+const scenes=pending.scenes.map((s,i)=>({title:plain(s.title),caption:plain(s.caption),duration:8,background:['#312e81','#075985','#14532d','#7c2d12'][i%4],motion:i%2?'slide':'bounce',character:'#facc15',characterType:'person',transition:'fade',titleColor:'#ffffff',captionColor:'#ffffff',titleSize:48,captionSize:30,captionPosition:'bottom',sceneSetting:'plain'}));
+const box=document.createElement('section');box.setAttribute('aria-label','AI से आए सीन');box.id='ownAiImport';
+const make=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
+box.append(make('h2','AI स्क्रिप्ट · '+scenes.length+' सीन तैयार'),make('p','इन सीन को मौजूदा वीडियो के अंत में जोड़ें। पुराने सीन, फोटो और ऑडियो नहीं हटेंगे।'));
+const list=document.createElement('ol');for(const scene of scenes)list.append(make('li',scene.title+' — '+scene.caption));box.append(list);
+const add=make('button','वीडियो में सीन जोड़ें'),discard=make('button','आयात रद्द करें'),audio=make('button','मुफ्त हिंदी ऑडियो टूल पर जाएँ'),status=make('p','');
+add.type=discard.type=audio.type='button';status.setAttribute('role','status');audio.hidden=true;box.append(add,discard,audio,status);
+const clear=()=>{try{sessionStorage.removeItem(storageKey);}catch{}};
+add.onclick=()=>{
+ if(add.disabled)return;
+ if(!api.append(scenes,[])){status.textContent='सीन नहीं जुड़े। अधिकतम 100 scenes और ब्राउज़र स्टोरेज जाँचें।';return;}
+ clear();add.disabled=true;discard.hidden=true;list.hidden=true;audio.hidden=false;
+ status.textContent=scenes.length+' सीन जुड़ गए। अब हर सीन में फोटो, कैप्शन और समय बदलें। मुफ्त हिंदी ऑडियो टूल सभी सीन की आवाज़ बना सकता है; मौजूदा ऑडियो हो तो उसकी पुष्टि करें।';
+};
+discard.onclick=()=>{clear();box.remove();};
+audio.onclick=()=>{const button=document.getElementById('makeTextAudio');if(button){button.scrollIntoView({behavior:'smooth',block:'center'});button.focus();}else status.textContent='Text से हिंदी आवाज़ टूल एडिटर में खोजें।';};
+const h=root.querySelector('h1');if(h)h.after(box);else root.prepend(box);
+})();
