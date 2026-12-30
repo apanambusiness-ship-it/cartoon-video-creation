@@ -10,11 +10,14 @@ if(pending.version!==1||!Number.isFinite(age)||age<0||age>30*60*1000||!Array.isA
  try{sessionStorage.removeItem(storageKey);}catch{}return;
 }
 const plain=s=>s.replace(/</g,'‹').replace(/>/g,'›');
-const scenes=pending.scenes.map((s,i)=>({title:plain(s.title),caption:plain(s.caption),duration:8,background:['#312e81','#075985','#14532d','#7c2d12'][i%4],motion:i%2?'slide':'bounce',character:'#facc15',characterType:'person',transition:'fade',titleColor:'#ffffff',captionColor:'#ffffff',titleSize:48,captionSize:30,captionPosition:'bottom',sceneSetting:'plain'}));
+const allowed=(value,values,fallback)=>values.includes(value)?value:fallback;
+const duration=value=>typeof value==='number'&&Number.isFinite(value)?Math.min(15,Math.max(1,Math.round(value))):8;
+const labels={plain:'सादा रंग',park:'पार्क',classroom:'कक्षा',shop:'दुकान',person:'इंसान',smile:'स्माइली',cat:'बिल्ली'};
+const scenes=pending.scenes.map((s,i)=>({title:plain(s.title),caption:plain(s.caption),duration:duration(s.duration),background:['#312e81','#075985','#14532d','#7c2d12'][i%4],motion:allowed(s.motion,['bounce','slide','still','wave'],i%2?'slide':'bounce'),character:'#facc15',characterType:allowed(s.characterType,['person','smile','cat'],'person'),transition:'fade',titleColor:'#ffffff',captionColor:'#ffffff',titleSize:48,captionSize:30,captionPosition:'bottom',sceneSetting:allowed(s.sceneSetting,['plain','park','classroom','shop'],'plain')}));
 const box=document.createElement('section');box.setAttribute('aria-label','AI से आए सीन');box.id='ownAiImport';
 const make=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
 box.append(make('h2','AI स्क्रिप्ट · '+scenes.length+' सीन तैयार'),make('p','इन सीन को मौजूदा वीडियो के अंत में जोड़ें। पुराने सीन, फोटो और ऑडियो नहीं हटेंगे।'));
-const list=document.createElement('ol');for(const scene of scenes)list.append(make('li',scene.title+' — '+scene.caption));box.append(list);
+const list=document.createElement('ol');for(const scene of scenes)list.append(make('li',scene.title+' — '+scene.caption+' · '+labels[scene.sceneSetting]+' · '+labels[scene.characterType]+' · '+scene.duration+' सेकंड'));box.append(list);
 const add=make('button','वीडियो में सीन जोड़ें'),discard=make('button','आयात रद्द करें'),audio=make('button','मुफ्त हिंदी ऑडियो टूल पर जाएँ'),status=make('p','');
 add.type=discard.type=audio.type='button';status.setAttribute('role','status');audio.hidden=true;box.append(add,discard,audio,status);
 const clear=()=>{try{sessionStorage.removeItem(storageKey);}catch{}};

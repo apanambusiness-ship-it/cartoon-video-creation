@@ -50,10 +50,17 @@ const origin='https://apanam-test.example';
    await page.locator('#pasteStory').fill('सीन 1: केवल शीर्षक');await page.locator('#convertStory').click();
    assert.equal(await page.locator('#sceneDrafts .scene-draft').count(),2,'invalid input preserves previous drafts');
    await page.locator('#sceneDrafts textarea').first().fill('स्थानीय संवाद');
+   await page.getByLabel('सीन 1 दृश्य',{exact:true}).selectOption('park');
+   await page.getByLabel('सीन 1 पात्र',{exact:true}).selectOption('cat');
+   await page.getByLabel('सीन 1 गति',{exact:true}).selectOption('still');
+   await page.getByLabel('सीन 1 अवधि (सेकंड)',{exact:true}).selectOption('12');
+   assert.match(await page.locator('#sceneTiming').innerText(),/20 सेकंड/);
+
    assert.match(await page.locator('#sceneDrafts .muted').first().innerText(),/220/);
    await page.locator('#sendScenes').click();await page.waitForURL(origin+'/cartoon-video.html');
    await page.getByRole('button',{name:'वीडियो में सीन जोड़ें'}).click();
    assert.equal(await page.evaluate(()=>window.mockAppended.scenes[0].caption),'स्थानीय संवाद');
+   assert.deepEqual(await page.evaluate(()=>{const {sceneSetting,characterType,motion,duration}=window.mockAppended.scenes[0];return{sceneSetting,characterType,motion,duration};}),{sceneSetting:'park',characterType:'cat',motion:'still',duration:12});
    assert.equal(requests.length,0);
    await page.goto(origin+'/own-ai.html');
 
@@ -90,6 +97,11 @@ const origin='https://apanam-test.example';
    assert.equal(await page.locator('#makeTextAudio').isVisible(),true,'jump opens hidden workspace and collapsed panel');
    assert.equal(await page.locator('#makeTextAudio').evaluate(el=>document.activeElement===el),true);
    assert.equal(await page.evaluate(()=>window.audioStarted),undefined,'navigation does not start audio or replace it automatically');
+   await page.evaluate(()=>sessionStorage.setItem('apanam-own-ai-scenes-v1',JSON.stringify({version:1,created:Date.now(),scenes:[{title:'पुराना',caption:'पुराना प्रारूप'},{title:'अमान्य सेटिंग',caption:'सुरक्षित डिफॉल्ट',sceneSetting:'invalid',characterType:'bogus',motion:'unknown',duration:99}]})));
+   await page.reload();await page.getByRole('button',{name:'वीडियो में सीन जोड़ें'}).click();
+   const imported=await page.evaluate(()=>window.mockAppended.scenes.map(({sceneSetting,characterType,motion,duration})=>({sceneSetting,characterType,motion,duration})));
+   assert.deepEqual(imported,[{sceneSetting:'plain',characterType:'person',motion:'bounce',duration:8},{sceneSetting:'plain',characterType:'person',motion:'slide',duration:15}]);
+
    assert.deepEqual(errors,[]);await context.close();
    console.log('PASS: real Chromium mock OAuth/free-only beta, '+viewport.width+'px');
   }
