@@ -13,7 +13,8 @@ const origin='https://apanam-test.example';
     const req=route.request(),u=new URL(req.url());
     if(u.origin===origin){
       const file=u.pathname==='/own-ai.html'?'own-ai.html':u.pathname==='/own-ai.js'?'own-ai.js':null;
-      if(u.pathname==='/cartoon-video.html')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><section class="controls"><h1>Mock Cartoon Video</h1><button id="makeTextAudio">Audio</button></section><script src="/own-ai-video-import.js"></script>'});
+      if(u.pathname==='/cartoon-video.html')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><style>[hidden]{display:none!important}.collapsed>:not(h2){display:none}</style><section class="controls"><h1>Mock Cartoon Video</h1><section class="video-tool-panel collapsed"><h2 aria-expanded="false">Text से हिंदी आवाज़</h2><button id="makeTextAudio" onclick="window.audioStarted=true">Audio</button></section></section><script src="/video-simple-workspace.js"></script><script src="/own-ai-video-import.js"></script>'});
+      if(u.pathname==='/video-simple-workspace.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'video-simple-workspace.js'))});
       if(u.pathname==='/own-ai-video-import.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'own-ai-video-import.js'))});
       if(file)return route.fulfill({status:200,contentType:file.endsWith('.html')?'text/html; charset=utf-8':'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,file))});
       return route.fulfill({status:404,body:'not found'});
@@ -66,7 +67,14 @@ const origin='https://apanam-test.example';
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('apanam-own-ai-scenes-v1').includes('sk-or-')),false);
    await page.getByRole('button',{name:'वीडियो में सीन जोड़ें'}).click();
    assert.equal(await page.evaluate(()=>window.mockAppended.scenes[0].caption),'संपादित कैप्शन');
-   assert.equal(await page.evaluate(()=>sessionStorage.getItem('apanam-own-ai-scenes-v1')),null);assert.deepEqual(errors,[]);await context.close();
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('apanam-own-ai-scenes-v1')),null);
+   assert.equal(await page.locator('#makeTextAudio').isVisible(),false,'voice workspace starts hidden');
+   await page.getByRole('button',{name:'मुफ्त हिंदी ऑडियो टूल पर जाएँ'}).click();
+   assert.equal(await page.locator('#video-workspace-voice').isVisible(),true);
+   assert.equal(await page.locator('#makeTextAudio').isVisible(),true,'jump opens hidden workspace and collapsed panel');
+   assert.equal(await page.locator('#makeTextAudio').evaluate(el=>document.activeElement===el),true);
+   assert.equal(await page.evaluate(()=>window.audioStarted),undefined,'navigation does not start audio or replace it automatically');
+   assert.deepEqual(errors,[]);await context.close();
    console.log('PASS: real Chromium mock OAuth/free-only beta, '+viewport.width+'px');
   }
  }finally{await browser.close();}
