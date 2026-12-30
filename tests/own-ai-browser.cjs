@@ -19,7 +19,7 @@ const origin='https://apanam-test.example';
     if(u.origin!=='https://openrouter.ai')return route.abort();
     if(u.pathname==='/auth'){
       assert.equal(u.searchParams.get('code_challenge_method'),'S256');assert.equal(u.searchParams.get('limit'),'0.01');
-      const cb=new URL(u.searchParams.get('callback_url'));assert.equal(cb.origin,origin);cb.searchParams.set('code','mock-code');cb.searchParams.set('state',u.searchParams.get('state'));return route.fulfill({status:302,headers:{location:cb.href},body:''});
+      const cb=new URL(u.searchParams.get('callback_url'));assert.equal(cb.origin,origin);cb.searchParams.set('code','mock-code');cb.searchParams.set('state',u.searchParams.get('state'));return route.fulfill({status:200,contentType:'text/html',body:'<script>location.replace('+JSON.stringify(cb.href)+')</script>'});
     }
     const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'content-type, authorization, accept','content-type':'application/json'};
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -31,11 +31,11 @@ const origin='https://apanam-test.example';
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/own-ai.html');await page.locator('#localTopic').fill('गाँव');await page.locator('#localStory').click();assert.match(await page.locator('#localResult').innerText(),/गाँव/);assert.equal(requests.length,0);
    assert.equal(await page.locator('#generate').isDisabled(),true);assert.equal(await page.locator('#imageGenerate').isDisabled(),true);
-   await page.locator('#connect').click();await page.waitForURL(origin+'/own-ai.html');await page.waitForFunction(()=>document.getElementById('accountStatus').textContent.includes('कनेक्ट है'));
+   await page.locator('#connect').click();await page.locator('#accountStatus').filter({hasText:'आपका OpenRouter अकाउंट कनेक्ट है'}).waitFor({timeout:15000});
    assert.equal(requests.length,1);assert.equal(requests[0].body.code,'mock-code');assert.equal(requests[0].body.code_challenge_method,'S256');
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('apanam-own-ai-pkce-v1')),null);
    assert.equal(await page.locator('#paidModeOption').isDisabled(),true);assert.equal(await page.locator('#imageCatalog').isDisabled(),true);
-   await page.locator('#prompt').fill('कहानी');assert.equal(await page.locator('#generate').isDisabled(),true);await page.locator('#privacyConsent').check();await page.locator('#generate').click();await page.waitForFunction(()=>document.getElementById('result').textContent.includes('परीक्षण उत्तर'));
+   await page.locator('#prompt').fill('कहानी');assert.equal(await page.locator('#generate').isDisabled(),true);await page.locator('#privacyConsent').check();await page.locator('#generate').click();await page.waitForFunction(()=>document.getElementById('result')?.textContent.includes('परीक्षण उत्तर'));
    assert.equal(requests.length,2);assert.equal(requests[1].body.model,'openrouter/free');assert.equal(requests[1].body.provider.max_price.prompt,0);assert.equal(requests[1].body.provider.allow_fallbacks,false);assert.equal(requests[1].auth,'Bearer sk-or-v1-mock-user');assert.match(await page.locator('#usage').innerText(),/\$0\.00000000/);
    assert.equal(await page.locator('#privacyConsent').isChecked(),false);
    await page.locator('#disconnect').click();assert.equal(await page.locator('#generate').isDisabled(),true);assert.equal(await page.locator('#prompt').inputValue(),'');
