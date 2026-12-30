@@ -3,6 +3,12 @@ const PAID_LIVE=false; // Enable only after real provider tests and owner approv
 const $=id=>document.getElementById(id), root='https://openrouter.ai/api/v1/', pendingKey='apanam-own-ai-pkce-v1', FREE='openrouter/free';
 let key='',busy=false,connecting=false,loading=false,models=new Map(),result='',generation=0;
 let freeModels=new Map(),freeLoading=false,drafts=[];
+const sceneSettings=[['plain','सादा रंग / अपनी फोटो'],['park','पार्क'],['classroom','कक्षा'],['shop','दुकान']];
+const sceneCharacters=[['person','इंसान'],['smile','स्माइली'],['cat','बिल्ली']];
+const sceneMotions=[['bounce','उछलना'],['slide','चलना'],['still','स्थिर'],['wave','हाथ हिलाना (इंसान)']];
+const choice=(options,value,fallback)=>options.some(([v])=>v===value)?value:fallback;
+const seconds=value=>Math.min(15,Math.max(1,Math.round(Number(value)||8)));
+
 let imageModels=new Map(), imageEndpoints=new Map(), imageLoading=false, imageVersion=0, imageUrl='';
 const note=(id,msg)=>{$(id).textContent=msg;};
 function sync(){
@@ -148,7 +154,18 @@ function extractScenes(answer,{paragraphs=false}={}){
  }
  const usable=rows.map(row=>({title:row.title,caption:row.lines.join(' ').trim()})).filter(row=>row.caption);
  const truncated=usable.length>10||usable.some(row=>row.title.length>80||row.caption.length>220);
- return {scenes:usable.slice(0,10).map(row=>({title:row.title.slice(0,80),caption:row.caption.slice(0,220),duration:8})),truncated};
+ return {scenes:usable.slice(0,10).map((row,i)=>({title:row.title.slice(0,80),caption:row.caption.slice(0,220),duration:8,sceneSetting:'plain',characterType:'person',motion:i%2?'slide':'bounce'})),truncated};
+}
+function draftTiming(){
+ const n=drafts.reduce((sum,s)=>sum+seconds(s.duration),0);
+ note('sceneTiming',drafts.length+' सीन · अनुमानित '+n+' सेकंड (आवाज़ बनने पर समय बदल सकता है)');
+}
+function sceneSelect(i,label,values,value,onChange){
+ const wrap=document.createElement('div'),name=document.createElement('label'),select=document.createElement('select');
+ const id='draft-'+i+'-'+label.replace(/\s+/g,'-');name.textContent=label;name.htmlFor=id;select.id=id;
+ select.setAttribute('aria-label','सीन '+(i+1)+' '+label);
+ for(const [v,t] of values)select.append(new Option(t,v));
+ select.value=String(value);select.onchange=()=>onChange(select.value);wrap.append(name,select);return wrap;
 }
 function resetDrafts(){drafts=[];$('sceneDrafts').replaceChildren();$('sceneTools').hidden=true;window.speechSynthesis?.cancel();}
 function buildDrafts(answer,options={}){
@@ -162,9 +179,16 @@ function buildDrafts(answer,options={}){
  const title=document.createElement('input');title.type='text';title.maxLength=80;title.value=scene.title;title.setAttribute('aria-label','सीन '+(i+1)+' शीर्षक');title.oninput=()=>{scene.title=title.value;};
  const caption=document.createElement('textarea');caption.maxLength=220;caption.value=scene.caption;caption.setAttribute('aria-label','सीन '+(i+1)+' कैप्शन');
  const counter=document.createElement('p');counter.className='muted';counter.textContent=caption.value.length+' / 220 अक्षर';caption.oninput=()=>{scene.caption=caption.value;counter.textContent=caption.value.length+' / 220 अक्षर';};
- card.append(heading,title,caption,counter);root.append(card);
+ const settings=document.createElement('div');settings.className='grid scene-settings';
+ settings.append(
+ sceneSelect(i,'दृश्य',sceneSettings,scene.sceneSetting,v=>{scene.sceneSetting=v;}),
+ sceneSelect(i,'पात्र',sceneCharacters,scene.characterType,v=>{scene.characterType=v;}),
+ sceneSelect(i,'गति',sceneMotions,scene.motion,v=>{scene.motion=v;}),
+ sceneSelect(i,'अवधि (सेकंड)',Array.from({length:15},(_,j)=>[String(j+1),String(j+1)]),scene.duration,v=>{scene.duration=seconds(v);draftTiming();})
+ );
+ card.append(heading,title,caption,counter,settings);root.append(card);
  });
- $('sceneTools').hidden=false;note('sceneStatus',drafts.length+' सीन तैयार। '+(parsed.truncated?'कुछ टेक्स्ट या सीन सीमा (10 सीन, 220 अक्षर) के कारण छोटे किए गए हैं; मूल कहानी से संपादित करें। ':'')+'एडिटर में भेजने से पहले शीर्षक और कैप्शन जाँचें। केवल दृश्य टेक्स्ट भेजा जाएगा; API कुंजी नहीं।');sync();
+ $('sceneTools').hidden=false;draftTiming();note('sceneStatus',drafts.length+' सीन तैयार। '+(parsed.truncated?'कुछ टेक्स्ट या सीन सीमा (10 सीन, 220 अक्षर) के कारण छोटे किए गए हैं; मूल कहानी से संपादित करें। ':'')+'एडिटर में भेजने से पहले शीर्षक और कैप्शन जाँचें। केवल दृश्य की सामग्री और सेटिंग भेजी जाएँगी; API कुंजी नहीं।');sync();
  return true;
 }
 function convertStory(){
@@ -185,7 +209,7 @@ function listenDrafts(){
 }
 function sendDrafts(){
  if(!drafts.length||busy)return;
- const scenes=drafts.map(s=>({title:s.title.trim().slice(0,80),caption:s.caption.trim().slice(0,220),duration:8}));
+ const scenes=drafts.map(s=>({title:s.title.trim().slice(0,80),caption:s.caption.trim().slice(0,220),duration:seconds(s.duration),sceneSetting:choice(sceneSettings,s.sceneSetting,'plain'),characterType:choice(sceneCharacters,s.characterType,'person'),motion:choice(sceneMotions,s.motion,'bounce')}));
  if(scenes.some(s=>!s.title||!s.caption)){note('sceneStatus','हर सीन का शीर्षक और कैप्शन भरें।');return;}
  try{sessionStorage.setItem('apanam-own-ai-scenes-v1',JSON.stringify({version:1,created:Date.now(),scenes}));location.assign('cartoon-video.html');}
  catch{note('sceneStatus','ब्राउज़र में सीन भेजना संभव नहीं हुआ। उत्तर कॉपी करके एडिटर खोलें।');}
