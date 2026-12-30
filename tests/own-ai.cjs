@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),{webcrypto}=require('node:crypto');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../own-ai.js'),'utf8');
 function setup({mismatch=false,limit=1,changedPrice=false,paidEnabled=true,rateLimited=false}={}){
- const ids=['mode','paidPanel','connect','disconnect','refreshModels','generate','prompt','privacyConsent','model','task','paidConsent','copy','clear','budget','accountStatus','rates','result','status','usage','localTopic','localResult','localStory','localAd','imageCatalog','imageModel','imageProvider','imagePrompt','imageConsent','imageGenerate','imagePreview','imageDownload','imageQuote','imageStatus','imageUsage','paidModeOption','paidAvailability','freeModelPanel','freeModel','refreshFree','freeModelStatus','sceneTools','sceneDrafts','sceneStatus','sendScenes','listenScenes','stopSpeech'];
- const elements=Object.fromEntries(ids.map(id=>[id,{value:'',checked:false,children:[],textContent:'',addEventListener(){},removeAttribute(k){delete this[k]},replaceChildren(...n){this.children=n},append(...n){this.children.push(...n)},add(n){this.children.push(n)}}]));
+ const ids=['mode','paidPanel','connect','disconnect','refreshModels','generate','prompt','privacyConsent','model','task','paidConsent','copy','clear','budget','accountStatus','rates','result','status','usage','localTopic','localResult','localStory','localAd','imageCatalog','imageModel','imageProvider','imagePrompt','imageConsent','imageGenerate','imagePreview','imageDownload','imageQuote','imageStatus','imageUsage','paidModeOption','paidAvailability','freeModelPanel','freeModel','refreshFree','freeModelStatus','sceneTools','sceneDrafts','sceneStatus','sendScenes','listenScenes','stopSpeech','pasteStory','convertStory','sampleStory','pasteStatus','sceneHeading'];
+ const elements=Object.fromEntries(ids.map(id=>[id,{value:'',checked:false,children:[],textContent:'',addEventListener(){},focus(){},scrollIntoView(){},removeAttribute(k){delete this[k]},replaceChildren(...n){this.children=n},append(...n){this.children.push(...n)},add(n){this.children.push(n)}}]));
  elements.freeModel.value='openrouter/free';elements.mode.value='free';elements.task.value='हिंदी कहानी';elements.budget.value='1';
  let endpointCount=0;
  const calls=[],storage=new Map([['apanam-own-ai-pkce-v1',JSON.stringify({state:'state',verifier:'test-verifier',created:Date.now()})]]);
@@ -16,7 +16,14 @@ function setup({mismatch=false,limit=1,changedPrice=false,paidEnabled=true,rateL
 }
 (async()=>{
  let {elements:e,calls,storage}=setup();await new Promise(r=>setImmediate(r));
- assert.equal(calls.length,1);assert.equal(storage.size,0);assert.equal(calls[0].body.code_challenge_method,'S256');
+ assert.equal(calls.length,1);assert.equal(storage.size,0);
+ e.pasteStory.value='सीन 1: सुबह\nछोटू चला।\n\nScene 2 – दोस्त\nझटपट मिला।';
+ e.convertStory.onclick();assert.equal(calls.length,1,'local conversion never calls API');assert.equal(e.sceneDrafts.children.length,2);assert.match(e.pasteStatus.textContent,/2 सीन/);
+ e.pasteStory.value='पहला पैराग्राफ।\n\nदूसरा पैराग्राफ।';e.convertStory.onclick();assert.equal(e.sceneDrafts.children.length,2);
+ e.pasteStory.value='सीन 1: खाली';e.convertStory.onclick();assert.equal(e.sceneDrafts.children.length,2,'invalid conversion preserves drafts');
+ e.pasteStory.value='सीन 1: लंबा\n'+'अ'.repeat(230);e.convertStory.onclick();assert.match(e.sceneStatus.textContent,/सीमा/);
+ e.pasteStory.value='';e.sampleStory.onclick();assert.match(e.pasteStory.value,/सीन 3/);assert.equal(calls.length,1);
+ assert.equal(calls[0].body.code_challenge_method,'S256');
  e.localTopic.value='farm';e.localStory.onclick();assert.match(e.localResult.textContent,/farm/);assert.equal(calls.length,1);
  e.prompt.value='write';await e.generate.onclick();assert.equal(calls.length,1,'no consent, no generation');
  e.privacyConsent.checked=true;await e.generate.onclick();assert.equal(calls.length,2);

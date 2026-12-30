@@ -23,6 +23,7 @@ function sync(){
  $('mode').disabled=$('model').disabled=$('task').disabled=$('prompt').disabled=$('privacyConsent').disabled=$('paidConsent').disabled=busy;
  $('copy').disabled=!result||busy;
  $('clear').disabled=busy;
+ $('convertStory').disabled=busy;$('sampleStory').disabled=busy;
  syncImage();
 }
 async function json(path,options={},auth=false){
@@ -131,7 +132,7 @@ function renderAnswer(answer){
  inlineText(node,heading?cleanText(heading[1]):line);area.append(node);
  }
 }
-function extractScenes(answer){
+function extractScenes(answer,{paragraphs=false}={}){
  const rows=[];let current=null;
  for(const line of answer.split(/\r?\n/)){
  const match=line.match(sceneHeader);
@@ -139,22 +140,40 @@ function extractScenes(answer){
  if(current&&line.trim()&&!/^\s*[-*_]{3,}\s*$/.test(line))current.lines.push(cleanText(line).replace(/^\*|\*$/g,''));
  }
  if(current)rows.push(current);
- return rows.slice(0,10).map(row=>({title:row.title.slice(0,80),caption:row.lines.join(' ').trim().slice(0,220),duration:8})).filter(row=>row.caption);
+ if(!rows.length&&paragraphs){
+ for(const block of answer.split(/\r?\n\s*\r?\n/)){
+ const caption=block.split(/\r?\n/).map(line=>cleanText(line)).filter(line=>line&&!/^[-*_]{3,}$/.test(line)).join(' ').trim();
+ if(caption)rows.push({title:'दृश्य '+(rows.length+1),lines:[caption]});
+ }
+ }
+ const usable=rows.map(row=>({title:row.title,caption:row.lines.join(' ').trim()})).filter(row=>row.caption);
+ const truncated=usable.length>10||usable.some(row=>row.title.length>80||row.caption.length>220);
+ return {scenes:usable.slice(0,10).map(row=>({title:row.title.slice(0,80),caption:row.caption.slice(0,220),duration:8})),truncated};
 }
 function resetDrafts(){drafts=[];$('sceneDrafts').replaceChildren();$('sceneTools').hidden=true;window.speechSynthesis?.cancel();}
-function buildDrafts(answer){
- resetDrafts();
- drafts=extractScenes(answer);
- if(!drafts.length)return;
+function buildDrafts(answer,options={}){
+ const parsed=extractScenes(answer,options);
+ if(!parsed.scenes.length){if(!options.paragraphs)resetDrafts();return false;}
+ resetDrafts();drafts=parsed.scenes;
  const root=$('sceneDrafts');
  drafts.forEach((scene,i)=>{
  const card=document.createElement('div');card.className='scene-draft';
  const heading=document.createElement('h4');heading.textContent='सीन '+(i+1);
  const title=document.createElement('input');title.type='text';title.maxLength=80;title.value=scene.title;title.setAttribute('aria-label','सीन '+(i+1)+' शीर्षक');title.oninput=()=>{scene.title=title.value;};
- const caption=document.createElement('textarea');caption.maxLength=220;caption.value=scene.caption;caption.setAttribute('aria-label','सीन '+(i+1)+' कैप्शन');caption.oninput=()=>{scene.caption=caption.value;};
- card.append(heading,title,caption);root.append(card);
+ const caption=document.createElement('textarea');caption.maxLength=220;caption.value=scene.caption;caption.setAttribute('aria-label','सीन '+(i+1)+' कैप्शन');
+ const counter=document.createElement('p');counter.className='muted';counter.textContent=caption.value.length+' / 220 अक्षर';caption.oninput=()=>{scene.caption=caption.value;counter.textContent=caption.value.length+' / 220 अक्षर';};
+ card.append(heading,title,caption,counter);root.append(card);
  });
- $('sceneTools').hidden=false;note('sceneStatus','एडिटर में भेजने से पहले शीर्षक और कैप्शन जाँचें। केवल चुने हुए दृश्य टेक्स्ट भेजे जाएँगे; API कुंजी नहीं।');
+ $('sceneTools').hidden=false;note('sceneStatus',drafts.length+' सीन तैयार। '+(parsed.truncated?'कुछ टेक्स्ट या सीन सीमा (10 सीन, 220 अक्षर) के कारण छोटे किए गए हैं; मूल कहानी से संपादित करें। ':'')+'एडिटर में भेजने से पहले शीर्षक और कैप्शन जाँचें। केवल दृश्य टेक्स्ट भेजा जाएगा; API कुंजी नहीं।');sync();
+ return true;
+}
+function convertStory(){
+ if(busy)return;
+ const story=$('pasteStory').value.trim();
+ if(!story||story.length>12000){note('pasteStatus','1 से 12000 अक्षरों की कहानी लिखें या पेस्ट करें।');return;}
+ if(!buildDrafts(story,{paragraphs:true})){note('pasteStatus','सीन शीर्षक के नीचे संवाद या विवरण लिखें। पुराने सीन नहीं बदले गए।');return;}
+ note('pasteStatus',drafts.length+' सीन तैयार — कोई API अनुरोध नहीं।');
+ $('sceneHeading').focus();$('sceneHeading').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function listenDrafts(){
  const synth=window.speechSynthesis;
@@ -208,7 +227,7 @@ $('connect').onclick=connect;$('disconnect').onclick=disconnect;$('refreshModels
 $('mode').onchange=()=>{$('paidConsent').checked=false;$('privacyConsent').checked=false;sync();if($('mode').value==='paid'&&key&&!models.size)refreshModels();};
 for(const id of ['prompt','privacyConsent','paidConsent','task'])$(id).addEventListener('input',()=>{if(id==='prompt'||id==='task'){$('paidConsent').checked=false;$('privacyConsent').checked=false;}sync();});
 $('copy').onclick=async()=>{if(!result)return;try{await navigator.clipboard.writeText(result);note('status','उत्तर कॉपी हुआ।');}catch{note('status','कॉपी नहीं हो सका; उत्तर चुनकर कॉपी करें।');}};
-$('localStory').onclick=()=>local('story');$('localAd').onclick=()=>local('ad');
+$('convertStory').onclick=convertStory;$('sampleStory').onclick=()=>{if(!$('pasteStory').value.trim()){$('pasteStory').value='सीन 1: जंगल की सुबह\nछोटू खरगोश चमकती किरण देखकर खुशी से उछलता है।\n\nसीन 2: नया दोस्त\nझटपट छोटू को जादुई पेड़ का रास्ता दिखाता है।\n\nसीन 3: जादुई पेड़\nदोनों हँसते हुए पेड़ से नई कहानी सुनते हैं।';note('pasteStatus','उदाहरण तैयार है। इसे संपादित करके सीन बनाएँ।');}else note('pasteStatus','आपकी कहानी मौजूद है। उदाहरण भरने से पहले टेक्स्ट स्वयं साफ करें।');};$('localStory').onclick=()=>local('story');$('localAd').onclick=()=>local('ad');
 window.addEventListener('pagehide',()=>{window.speechSynthesis?.cancel();key='';generation++;imageVersion++;clearImageOutput();});
 window.addEventListener('pageshow',e=>{if(e.persisted){disconnect();}});
 
