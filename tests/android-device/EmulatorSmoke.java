@@ -97,16 +97,21 @@ public final class EmulatorSmoke extends Instrumentation {
                 SystemClock.sleep(250);
             }
             require(saved,"Could not confirm Android Save picker");
-            until=SystemClock.uptimeMillis()+WAIT; String actual="";
+            until=SystemClock.uptimeMillis()+WAIT; String actual=""; boolean found=false;
             while(SystemClock.uptimeMillis()<until){
-                // Search only the emulator's synthetic public storage; no user account or real files.
-                String path=shell("find /storage/emulated/0/Download /storage/emulated/0/Documents -type f -name "+NAME+" 2>/dev/null | head -n 1");
-                if(!path.isEmpty()&&path.matches("/storage/emulated/0/(Download|Documents)/[a-zA-Z0-9 _./-]+")){
-                    actual=shell("sha256sum '"+path+"'").split("\\s+",2)[0];if(expectedSha.equals(actual))break;
+                // UiAutomation uses Runtime.exec(command), not a shell; no pipe, redirection or quotes.
+                // Fresh emulator storage contains only test files, and the exact filename is synthetic.
+                String paths=shell("find /storage/emulated/0/Download /storage/emulated/0/Documents -type f -name "+NAME);
+                for(String path:paths.split("\\r?\\n")){
+                    if(!path.matches("/storage/emulated/0/(Download|Documents)/[a-zA-Z0-9_./-]+"))continue;
+                    found=true;
+                    actual=shell("sha256sum "+path).split("\\s+",2)[0];
+                    if(expectedSha.equals(actual)) break;
                 }
+                if(expectedSha.equals(actual))break;
                 SystemClock.sleep(500);
             }
-            require(expectedSha.equals(actual),"Saved file missing or SHA-256 mismatch");
+            require(expectedSha.equals(actual),"Saved file missing or SHA-256 mismatch; found="+found+"; expected="+expectedSha+"; actual="+actual);
             result.putString("status","PASS");result.putString("detail","Real emulator WebView blob, Android document picker, byte-identical WebM save");
             finish(Activity.RESULT_OK,result);
         } catch(Throwable error){result.putString("status","FAIL");result.putString("detail",error.toString());finish(Activity.RESULT_CANCELED,result);}
