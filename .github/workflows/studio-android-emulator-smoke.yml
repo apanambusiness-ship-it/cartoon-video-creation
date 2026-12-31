@@ -1,0 +1,72 @@
+name: Android emulator download smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/android-device/**'
+      - '.github/workflows/studio-android-emulator-smoke.yml'
+      - 'android/app/src/main/java/in/apanam/studio/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-emulator-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  device:
+    # Standard public-repository runner only; do not use paid/larger runners or store artifacts.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Prepare synthetic fixture and temporary instrumentation configuration
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          mkdir -p android/app/src/main/res/drawable android/app/src/androidTest/java/in/apanam/studio android/app/src/androidTest/assets
+          cp apanam-app-icon-192.png android/app/src/main/res/drawable/studio_icon.png
+          cp tests/android-device/EmulatorSmoke.java android/app/src/androidTest/java/in/apanam/studio/
+          # Changes exist only in the temporary CI checkout, not production Gradle/signing settings.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/build.gradle'); s=p.read_text(); assert 'defaultConfig {' in s
+          p.write_text(s.replace('defaultConfig {', "defaultConfig { testInstrumentationRunner 'in.apanam.studio.EmulatorSmoke';", 1))
+          PY
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=160x120:d=1:r=10 -an -c:v libvpx android/app/src/androidTest/assets/smoke.webm
+          gradle -p android assembleDebug assembleDebugAndroidTest --no-daemon
+      - name: Run Android API 34 emulator and verify actual save
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          echo no | avdmanager create avd --force --name apanam-smoke --package 'system-images;android-34;google_apis;x86_64' --device pixel_2
+          emulator -avd apanam-smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -camera-back none -camera-front none > /tmp/apanam-emulator.log 2>&1 &
+          EMU=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$EMU" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 100); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          timeout 260 adb shell am instrument -w in.apanam.studio.test2.test/in.apanam.studio.EmulatorSmoke | tee /tmp/apanam-instrumentation.log
+          grep -F 'INSTRUMENTATION_RESULT: status=PASS' /tmp/apanam-instrumentation.log
