@@ -71,7 +71,17 @@ jobs:
           "$EMULATOR" -version
           "$EMULATOR" -accel-check
           "$ADB" start-server
-          echo no | avdmanager create avd --force --name apanam-smoke --package 'system-images;android-34;google_apis;x86_64' --device pixel_2
+          # Use one explicit AVD home for both avdmanager and emulator (CI only).
+          export ANDROID_USER_HOME="$RUNNER_TEMP/apanam-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name apanam-smoke --package 'system-images;android-34;google_apis;x86_64' --device pixel_2 --path "$ANDROID_AVD_HOME/apanam-smoke.avd"
+          echo "AVD home: $ANDROID_AVD_HOME"
+          ls -la "$ANDROID_AVD_HOME"
+          test -f "$ANDROID_AVD_HOME/apanam-smoke.ini"
+          test -f "$ANDROID_AVD_HOME/apanam-smoke.avd/config.ini"
+          "$EMULATOR" -list-avds | tee /tmp/apanam-avds.txt
+          grep -Fx apanam-smoke /tmp/apanam-avds.txt
           export ANDROID_SERIAL=emulator-5554
           EMU=""
           cleanup() {
