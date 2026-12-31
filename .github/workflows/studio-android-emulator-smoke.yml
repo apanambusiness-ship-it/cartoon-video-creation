@@ -44,7 +44,9 @@ jobs:
           p=Path('android/app/build.gradle'); s=p.read_text(); assert 'defaultConfig {' in s
           p.write_text(s.replace('defaultConfig {', "defaultConfig { testInstrumentationRunner 'in.apanam.studio.EmulatorSmoke';", 1))
           PY
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=160x120:d=1:r=10 -an -c:v libvpx android/app/src/androidTest/assets/smoke.webm
+          # Locally generated, silent one-second VP8 fixture; no ffmpeg required on runner.
+          base64 -d tests/android-device/smoke.webm.b64 > android/app/src/androidTest/assets/smoke.webm
+          echo "8ad4793362294cd1bf1a35d6434e17b4b0a8c9c10381f7a85de2f5a970097bd5  android/app/src/androidTest/assets/smoke.webm" | sha256sum -c -
           gradle -p android assembleDebug assembleDebugAndroidTest --no-daemon
       - name: Run Android API 34 emulator and verify actual save
         shell: bash
