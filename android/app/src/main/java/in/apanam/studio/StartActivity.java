@@ -27,6 +27,7 @@ import android.view.Gravity;
 
 public class StartActivity extends Activity {
     private WebView webView;
+    private StudioDownload downloads;
     private boolean loadErrorVisible;
     static final int PICK_FILE = 4101;
     private ValueCallback<Uri[]> pendingFiles;
@@ -55,6 +56,8 @@ public class StartActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_FILE) {
             finishFileSelection(selectedFiles(resultCode, data));
+        } else if (requestCode == StudioDownload.SAVE_FILE && downloads != null) {
+            downloads.result(resultCode, data);
         }
     }
 
@@ -86,6 +89,7 @@ public class StartActivity extends Activity {
 
     @Override protected void onDestroy() {
         finishFileSelection(null);
+        if (downloads != null) downloads.destroy();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
@@ -93,6 +97,8 @@ public class StartActivity extends Activity {
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         webView = new WebView(this);
+        downloads = new StudioDownload(this, webView);
+        webView.setDownloadListener((url, userAgent, disposition, mime, length) -> downloads.start(url, disposition, mime, length));
         webView.setBackgroundColor(Color.WHITE);
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);

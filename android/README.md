@@ -14,3 +14,9 @@ Before Play submission: owner-controlled signing, origin association using Play 
 Test package `in.apanam.studio.test2` remains unchanged; version 4 includes a Hindi retry screen for main-page network/server failures, without changing the WebView data store; version 3 introduced the picker fix. The CI debug signing key may differ from an installed test build. Do not uninstall a working app before exporting local designs.
 
 Release preparation, store listing draft, Data Safety inventory and real-phone checklist: [PLAY-RELEASE-PREP.md](PLAY-RELEASE-PREP.md).
+
+### Version 5 download review
+
+The private test wrapper adds user-initiated, same-Studio-origin **blob** downloads (MP4/WebM, supported audio/images, JSON backups, SRT/text/PDF) up to 128 MiB. It stages the blob in private cache in bounded chunks and opens the system Create Document picker. Pick a location, then open/share the saved file in the Files app. It never sends a message, uploads the media, grants broad storage permission, or exposes a JavaScript interface. Foreign URLs, executable/HTML MIME types, and over-limit files are rejected. Temporary files are deleted on success, cancel, failure or activity destruction; old cache leftovers are cleaned on a later launch. Data URLs and external downloads are not handled by this feature.
+
+Real-device acceptance remains mandatory: WebView versions on Android 7+, MP4/WebM playback, JSON backup restore, cancellation and repeated download, provider error, rotation/background interruption, file sizes near the cap, and manual Files-app share. If leaving/rotating the activity interrupts a save, retry; a partially written destination may need to be removed by the user. Do not treat Robolectric tests as real-device verification. No production membership/export authorization is changed.
