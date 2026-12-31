@@ -53,22 +53,53 @@ jobs:
         run: |
           set -euo pipefail
           test -e /dev/kvm
+          # Only the disposable CI runner's KVM device, not Android permissions or app settings.
           sudo chmod 0666 /dev/kvm
+          EMULATOR="$ANDROID_SDK_ROOT/emulator/emulator"
+          ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
+          test -x "$EMULATOR"
+          test -x "$ADB"
+          "$EMULATOR" -version
+          "$EMULATOR" -accel-check
+          "$ADB" start-server
           echo no | avdmanager create avd --force --name apanam-smoke --package 'system-images;android-34;google_apis;x86_64' --device pixel_2
-          emulator -avd apanam-smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -camera-back none -camera-front none > /tmp/apanam-emulator.log 2>&1 &
+          export ANDROID_SERIAL=emulator-5554
+          EMU=""
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if (( rc != 0 )); then
+              echo "::group::Emulator diagnostics (synthetic test environment)"
+              timeout 10 "$ADB" devices -l || true
+              if [[ -f /tmp/apanam-emulator.log ]]; then tail -n 120 /tmp/apanam-emulator.log; fi
+              echo "::endgroup::"
+            fi
+            timeout 10 "$ADB" emu kill >/dev/null 2>&1 || true
+            if [[ -n "$EMU" ]]; then kill "$EMU" 2>/dev/null || true; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          "$EMULATOR" -avd apanam-smoke -port 5554 -no-window -no-audio -no-boot-anim -gpu software -accel on -no-snapshot -no-snapshot-save -camera-back none -camera-front none -memory 2048 -cores 2 > /tmp/apanam-emulator.log 2>&1 &
           EMU=$!
-          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$EMU" 2>/dev/null || true' EXIT
-          timeout 180 adb wait-for-device
+          booted=false
           for i in $(seq 1 100); do
-            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
-            sleep 2
+            if ! kill -0 "$EMU" 2>/dev/null; then echo "Emulator exited before boot"; exit 1; fi
+            if [[ "$(timeout 5 "$ADB" get-state 2>/dev/null || true)" == device ]]; then
+              if [[ "$(timeout 5 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+                booted=true
+                break
+              fi
+            fi
+            if (( i % 15 == 0 )); then echo "Waiting for emulator boot: attempt $i"; fi
+            sleep 3
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb shell input keyevent 82
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          adb install android/app/build/outputs/apk/debug/app-debug.apk
-          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          timeout 260 adb shell am instrument -w in.apanam.studio.test2.test/in.apanam.studio.EmulatorSmoke | tee /tmp/apanam-instrumentation.log
+          if [[ "$booted" != true ]]; then echo "Emulator did not complete boot"; exit 1; fi
+          echo "Android emulator boot completed"
+          "$ADB" shell input keyevent 82
+          "$ADB" shell settings put global window_animation_scale 0
+          "$ADB" shell settings put global transition_animation_scale 0
+          "$ADB" shell settings put global animator_duration_scale 0
+          "$ADB" install android/app/build/outputs/apk/debug/app-debug.apk
+          "$ADB" install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          timeout 260 "$ADB" shell am instrument -w in.apanam.studio.test2.test/in.apanam.studio.EmulatorSmoke | tee /tmp/apanam-instrumentation.log
           grep -F 'INSTRUMENTATION_RESULT: status=PASS' /tmp/apanam-instrumentation.log
