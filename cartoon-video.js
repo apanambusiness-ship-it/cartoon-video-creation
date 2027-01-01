@@ -5,12 +5,26 @@
   let scenes=[],current=-1,playing=false,recorder=null,raf=0,audioFile=null,sceneAudioFiles=[],audioContext=null,audioSource=null,sceneAudioSources=[],voiceRecorder=null,voiceStream=null,voiceStarting=false,previewAudio=null,previewAudioUrl=null,videoPreviewAudio=null,videoPreviewUrl=null,videoPreviewSceneAudio=null,videoPreviewSceneUrl=null;
   let recordingTrack=null;const images=new Map();
   function backgroundImage(src){if(!src)return null;if(images.has(src))return images.get(src);const image=new Image();image.onload=()=>{if(!playing&&(scene()?.backgroundImage===src||scene()?.clipFrames?.[0]===src||scene()?.logoImage===src||scene()?.layers?.some(layer=>layer.src===src)))draw(scene(),0)};image.src=src;images.set(src,image);return image}
+  let imagePrunePending=false;
+  function scheduleImagePrune(){
+    if(imagePrunePending||!images.size)return;imagePrunePending=true;
+    // Run after the caller has finished a save or rolled back a failed edit.
+    queueMicrotask(()=>{
+      imagePrunePending=false;const used=new Set();
+      for(const s of scenes){
+        if(s.backgroundImage)used.add(s.backgroundImage);if(s.logoImage)used.add(s.logoImage);
+        if(Array.isArray(s.clipFrames))for(const src of s.clipFrames)if(src)used.add(src);
+        if(Array.isArray(s.layers))for(const layer of s.layers)if(layer?.kind==='image'&&layer.src)used.add(layer.src);
+      }
+      for(const [src,image] of images)if(!used.has(src)){image.onload=null;images.delete(src)}
+    });
+  }
   try{const saved=JSON.parse(localStorage.getItem('apanam-cartoon-scenes')||'[]');if(Array.isArray(saved))scenes=saved.slice(0,100).map(s=>({...defaults,...s}))}catch{}
   if(!scenes.length)scenes=[{...defaults}];
   sceneAudioFiles=scenes.map(()=>null);
   let notificationPending=false;
   function notifySceneChange(){if(notificationPending)return;notificationPending=true;queueMicrotask(()=>{notificationPending=false;document.dispatchEvent(new CustomEvent('apanam-scene-change'))})}
-  function save(){notifySceneChange();try{localStorage.setItem('apanam-cartoon-scenes',JSON.stringify(scenes));updateTimeline();return true}catch{$('status').textContent='ब्राउज़र की जगह भर गई है। वीडियो का JSON बैकअप डाउनलोड करें।';return false}}
+  function save(){notifySceneChange();scheduleImagePrune();try{localStorage.setItem('apanam-cartoon-scenes',JSON.stringify(scenes));updateTimeline();return true}catch{$('status').textContent='ब्राउज़र की जगह भर गई है। वीडियो का JSON बैकअप डाउनलोड करें।';return false}}
   function scene(){return scenes[current]}
   function select(i){current=i;notifySceneChange();fields.forEach(k=>$(k).value=scene()[k]);list();draw(scene(),0);$('sceneAudioStatus').textContent=sceneAudioFiles[i]?`इस सीन की आवाज़: ${sceneAudioFiles[i].name}`:'इस सीन की अलग आवाज़ नहीं है।'}
   function list(){const root=$('scenes');root.replaceChildren();scenes.forEach((s,i)=>{const row=document.createElement('div');row.className='scene-row';row.setAttribute('role','listitem');const b=document.createElement('button');b.type='button';b.className=i===current?'selected':'';b.textContent=`${i+1}. ${s.title||'Scene'} · ${s.duration}s${sceneAudioFiles[i]?' 🔊':''}`;b.onclick=()=>select(i);row.append(b);for(const [step,label] of [[-1,'↑'],[1,'↓']]){const move=document.createElement('button');move.type='button';move.textContent=label;move.title=step<0?'Scene ऊपर ले जाएँ':'Scene नीचे ले जाएँ';move.setAttribute('aria-label',`${s.title||'Scene'} ${move.title}`);move.disabled=i+step<0||i+step>=scenes.length;move.onclick=()=>{[scenes[i],scenes[i+step]]=[scenes[i+step],scenes[i]];[sceneAudioFiles[i],sceneAudioFiles[i+step]]=[sceneAudioFiles[i+step],sceneAudioFiles[i]];save();select(i+step)};row.append(move)}root.append(row)})}
