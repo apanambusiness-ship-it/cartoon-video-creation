@@ -7,12 +7,12 @@ const origin='https://apanam-test.example';
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  try{
-  for(const viewport of [{width:412,height:850},{width:1200,height:800}]){
+  for(const viewport of [{width:320,height:700},{width:412,height:850},{width:1200,height:800}]){
    const context=await browser.newContext({viewport,serviceWorkers:'block'});const requests=[],errors=[];
    await context.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin===origin){
-      const file=u.pathname==='/own-ai.html'?'own-ai.html':u.pathname==='/own-ai.js'?'own-ai.js':null;
+      const file=u.pathname==='/own-ai.html'?'own-ai.html':u.pathname==='/own-ai.js'?'own-ai.js':u.pathname==='/own-ai-planner.js'?'own-ai-planner.js':null;
       if(u.pathname==='/cartoon-video.html')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><style>[hidden]{display:none!important}.collapsed>:not(h2){display:none}</style><section class="controls"><h1>Mock Cartoon Video</h1><section class="video-tool-panel collapsed"><h2 aria-expanded="false">Text से हिंदी आवाज़</h2><button id="makeTextAudio" onclick="window.audioStarted=true">Audio</button></section></section><script src="/video-simple-workspace.js"></script><script src="/own-ai-video-import.js"></script>'});
       if(u.pathname==='/video-simple-workspace.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'video-simple-workspace.js'))});
       if(u.pathname==='/own-ai-video-import.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'own-ai-video-import.js'))});
@@ -39,7 +39,52 @@ const origin='https://apanam-test.example';
    });
    await context.addInitScript(()=>{window.APANAM_CARTOON_PROJECT={append(scenes,clips){window.mockAppended={scenes,clips};return true;}}});
    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-   await page.goto(origin+'/own-ai.html');await page.locator('#localTopic').fill('गाँव');await page.locator('#localStory').click();assert.match(await page.locator('#localResult').innerText(),/गाँव/);assert.equal(requests.length,0);
+   await page.goto(origin+'/own-ai.html');
+   await page.locator('#aiLaunchDashboard').waitFor();
+   assert.equal(await page.locator('#aiLaunchDashboard a').count(),4);
+   assert.equal(await page.locator('#demoQuote').innerText(),'₹2.86');
+   assert.equal(await page.locator('#demoGross').innerText(),'₹0.86');
+   await page.locator('#demoReserve').click();
+   assert.equal(await page.locator('#demoAvailable').innerText(),'₹97.14');
+   assert.equal(await page.locator('#demoHeld').innerText(),'₹2.86');
+   assert.equal(await page.locator('#demoReserve').isDisabled(),true);
+   assert.equal(await page.locator('#demoCost').isDisabled(),true);
+   await page.locator('#demoUnknown').click();
+   assert.match(await page.locator('#demoStatus').innerText(),/स्थिति अज्ञात/);
+   assert.equal(await page.locator('#demoHeld').innerText(),'₹2.86');
+   assert.equal(await page.locator('#demoUnknown').isDisabled(),true);
+   await page.locator('#demoFailure').click();
+   assert.equal(await page.locator('#demoHeld').innerText(),'₹0.00');
+   assert.equal(await page.locator('#demoAvailable').innerText(),'₹100.00');
+   assert.equal(await page.locator('#demoSpent').innerText(),'₹0.00');
+   await page.locator('#demoKind').selectOption('video');
+   await page.locator('#demoUnits').fill('3');
+   await page.locator('#demoCost').fill('0.01');
+   await page.locator('#demoMargin').fill('30');
+   assert.equal(await page.locator('#demoQuote').innerText(),'₹0.05');
+   await page.locator('#demoReserve').click();
+   await page.locator('#demoSuccess').click();
+   assert.equal(await page.locator('#demoAvailable').innerText(),'₹99.95');
+   assert.equal(await page.locator('#demoSpent').innerText(),'₹0.05');
+   assert.equal(await page.locator('#demoSuccess').isDisabled(),true);
+   await page.locator('#demoCost').fill('5000');
+   assert.equal(await page.locator('#demoReserve').isDisabled(),true,'insufficient sample credit');
+   await page.locator('#demoUnits').fill('61');
+   assert.equal(await page.locator('#demoQuote').innerText(),'—');
+   await page.locator('#demoUnits').fill('1.5');
+   assert.equal(await page.locator('#demoReserve').isDisabled(),true);
+   await page.locator('#demoUnits').fill('1');
+   await page.locator('#demoCost').fill('2.001');
+   assert.equal(await page.locator('#demoQuote').innerText(),'—');
+   await page.locator('#demoReset').click();
+   assert.equal(await page.locator('#demoSpent').innerText(),'₹0.00');
+   assert.equal(await page.locator('#demoAvailable').innerText(),'₹100.00');
+   assert.equal(await page.locator('#demoLedger li').count(),1);
+   assert.equal(await page.evaluate(()=>sessionStorage.length+localStorage.length),0,'local demo does not persist anything');
+   assert.equal(requests.length,0,'demo cannot send provider requests');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'dashboard fits viewport');
+   await page.locator('#aiLaunchDashboard a[href="#pasteStoryHeading"]').click();
+   await page.locator('#localTopic').fill('गाँव');await page.locator('#localStory').click();assert.match(await page.locator('#localResult').innerText(),/गाँव/);assert.equal(requests.length,0);
    assert.equal(await page.locator('#generate').isDisabled(),true);assert.equal(await page.locator('#imageGenerate').isDisabled(),true);
    await page.locator('#sampleStory').click();await page.locator('#convertStory').click();
    await page.locator('#sceneTools').waitFor({state:'visible'});
