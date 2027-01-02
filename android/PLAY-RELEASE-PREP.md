@@ -1,16 +1,33 @@
 # APANAMai Studio — Play release preparation
-Prepared 8 October 2026. This is a preparation checklist, not a release approval.
+Prepared 8 October 2026; test-build evidence updated 2 January 2027 (IST). This is a preparation checklist, not a release approval.
 
 ## Current build
-The current application ID is `in.apanam.studio.test2`; Java namespace is `in.apanam.studio`. Version 0.2-test (code 2) is a private test launcher. CI produces a debug APK and an unsigned release AAB. Neither is a finished Play release. The visible start screen opens the website in a Custom Tab or browser. A browser toolbar is expected; fullscreen TWA is not verified.
+The current application ID is `in.apanam.studio.test2`; Java namespace is `in.apanam.studio`. Version `0.5-download-review` (code 5) is a private test app for Android 7+ (API 24). It uses an embedded Android WebView and the existing GitHub Pages site. CI produces a debug APK and an unsigned release AAB. Neither is a finished Play release. Fullscreen TWA is not verified.
 
-Before release the owner must confirm the permanent application ID, retain an owner-controlled upload key securely outside source, enrol in Play App Signing, configure signed release builds, and test the resulting artifact. Do not reuse an ephemeral CI debug key. Origin-root Digital Asset Links would need separate ownership work; the project subpath does not prove origin ownership. The test manifest no longer declares a TWA asset statement or trusted default URL; the actual launcher uses Custom Tabs.
+[Latest test APK (direct download)](https://github.com/apanambusiness-ship-it/cartoon-video-creation/releases/download/apanam-ai-studio-latest/APANAM-AI-Studio.apk) · [release asset and checksum](https://github.com/apanambusiness-ship-it/cartoon-video-creation/releases/tag/apanam-ai-studio-latest). The download is for private testing, not a production-signed build. Back up local projects before any reinstall; CI debug signing keys can differ. Web editor updates arrive via GitHub Pages, but native changes require an updated APK.
+
+Before release the owner must confirm the permanent application ID, retain an owner-controlled upload key securely outside source, enrol in Play App Signing, configure signed release builds, and test the resulting artifact. Do not reuse an ephemeral CI debug key. Origin-root Digital Asset Links would need separate ownership work; the project subpath does not prove origin ownership. The test manifest no longer declares a TWA asset statement or trusted default URL; the actual launcher uses embedded WebView.
 
 ## Verified CI evidence
 The Android test workflow [completed successfully on 8 October 2026](https://github.com/apanambusiness-ship-it/cartoon-video-creation/actions/runs/37817719018): debug APK, unsigned AAB, lint and unit tests, plus disposable signing fixture. This establishes a working test build only. The owner-signed review workflow has no verified successful artifact, and no Play Console submission has been verified. The Android CI also runs for Android pull requests so release preparation changes are checked before merge.
 
+### Free beta evidence — 2 January 2027 (IST)
+
+Evidence is scoped to main commit `6e8c8b1605a7d83f49d33db0388c3c053e0dfc63` unless otherwise stated.
+
+| Check | Result / evidence |
+| --- | --- |
+| Studio quality | [53182762024](https://github.com/apanambusiness-ship-it/cartoon-video-creation/actions/runs/53182762024): all 27 steps successful, including browser/offline and audible video export checks. |
+| GitHub Pages | [53182761965](https://github.com/apanambusiness-ship-it/cartoon-video-creation/actions/runs/53182761965): success; live browser loaded `video-audio-draft.js?v=3-retry` on the video editor. |
+| Android test build | [53182762036](https://github.com/apanambusiness-ship-it/cartoon-video-creation/actions/runs/53182762036): build/lint, direct APK publication and disposable signing fixture successful. Public release showed the refreshed 4.65 MB APK asset; release tag itself is not the current source commit. |
+| Android emulator | [52961350150](https://github.com/apanambusiness-ship-it/cartoon-video-creation/actions/runs/52961350150): prior API 34 real WebView blob download through Android system Save picker; saved WebM bytes matched SHA-256. This is emulator evidence, not a physical phone or WhatsApp test. |
+| Own AI | `PAID_LIVE=false` at the scoped main commit. No new paid provider or billing activation. Live AI availability depends on the user's provider account/free limits; mock CI is not a live AI request. |
+| Physical phone, WhatsApp and low-memory acceptance | Pending; no device result fabricated. |
+
+Production hosting remains GitHub Pages. No Vercel subscription, paid API, paid runner, Play registration or owner signing change is needed for this free beta checklist.
+
 ## Verified-domain preparation
-Use `python3 android/scripts/assetlinks.py FINAL_PACKAGE_ID PLAY_APP_SIGNING_SHA256` to generate the JSON after Play Console shows the **app signing** certificate fingerprint. Publish that output as `https://YOUR-STUDIO-DOMAIN/.well-known/assetlinks.json` at the domain root, not below the GitHub Pages project path. The upload-key fingerprint is different. Verify the exact HTTPS URL and actual fullscreen behavior on a device; the current launcher is still a Custom Tab and needs TWA launch code before fullscreen is possible.
+Use `python3 android/scripts/assetlinks.py FINAL_PACKAGE_ID PLAY_APP_SIGNING_SHA256` to generate the JSON after Play Console shows the **app signing** certificate fingerprint. Publish that output as `https://YOUR-STUDIO-DOMAIN/.well-known/assetlinks.json` at the domain root, not below the GitHub Pages project path. The upload-key fingerprint is different. Verify the exact HTTPS URL and actual fullscreen behavior on a device; the current app uses WebView, not a verified TWA.
 
 A new site origin also needs Supabase Auth redirect allowlisting, Edge Function CORS review, payment return URLs and the site's own deployment tested. Changing the Android start URL alone does not migrate these services. Keep Cashfree checkout out of a Play-distributed paid flow until Play billing is resolved.
 
@@ -31,7 +48,7 @@ Short description: Create editable posters, certificates, visiting cards and pho
 Description:
 APANAMai Studio helps you create posters, certificates, visiting cards and photo story videos. Choose a design, add your text and photos, and adjust the layout. Arrange photos into scenes, add captions and narration, preview your project and export using the available formats.
 
-Save local drafts and download a complete project backup, including scene audio where present. Account features include private cloud files and membership information. Voice availability and export support depend on the device, browser and enabled services. This version opens Studio through a supporting browser.
+Save local drafts and download a complete project backup, including scene audio where present. Account features include private cloud files and membership information. Voice availability and export support depend on the device, browser and enabled services. The test app opens Studio through its embedded WebView; the web version also runs in a supporting browser.
 
 APANAMai Studio is a brand of ROY INDUSTRIES.
 Support: apanambusiness@gmail.com
@@ -86,13 +103,15 @@ Use a disposable project/account. Preserve the working installed app and origina
 2. Create a poster. Edit text with the phone keyboard/phonetic input; resize and move with touch and directional buttons. Check small-screen clipping and portrait/landscape.
 3. Create a short three-scene photo story. Add narration. Preview every scene and confirm sound.
 4. Export video; open the downloaded file in a separate phone player. Confirm image, voice, timing and end of clip. A preview alone is insufficient.
-5. Share that file to a chosen app; verify recipient preview/file accessibility without sending it unintentionally.
+5. In the Android Files app, open the saved MP4/WebM and invoke Share. Select WhatsApp if installed; verify the attachment preview or document selection without sending to a real recipient. Record whether the format opens as video or document. Cancel afterward. Do not claim recipient delivery unless a separately authorized test actually sends and verifies it.
 6. Download complete backup with audio; restore into a fresh draft and confirm photos, captions, scene order and narration.
 7. After visiting the editor online, disconnect the network. Reopen local draft and edit/save it. Confirm clear messages for unavailable cloud/AI operations. Reconnect and verify no duplicate work/charges.
-8. Test poster download, permissions, failed network recovery and logout. Record any error text and the exact step.
+8. Test poster download, permissions, failed network recovery and logout. Confirm cancel/retry of the system Save picker, repeated export, and recovery after background/rotation. Record any error text and the exact step.
+9. On a low-memory phone (record RAM if known), test a short project first, then a longer project with photos and audio. Record export duration, file size, device heat, any reload/crash and whether earlier drafts remain recoverable. Do not force a large export if the device becomes unstable.
+10. Use a fresh, non-sensitive test project only. Do not buy credits, authorize paid models, enter payment information or change membership during free beta acceptance.
 
 Result record:
-| Phone / Android / browser | Build/date | Scenario | Pass/fail | Evidence/problem |
+| Phone / Android / WebView version / RAM | Build/date | Scenario | Pass/fail | Evidence/problem |
 | --- | --- | --- | --- | --- |
 | To be filled | | | | |
 
