@@ -50,3 +50,32 @@ function setup({mismatch=false,limit=1,changedPrice=false,paidEnabled=true,rateL
  console.log('PASS: image catalog, fixed price filtering, explicit consent, pinned provider only, preview/download, changed quote rejection.');
  console.log('PASS: OAuth state, local tools, free-only payload, consent, paid ceiling, disconnect, unlimited key rejection.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+// Browser-independent local billing preview: mock only DOM. No fetch, account,
+// storage or provider objects are supplied; any accidental access fails.
+(()=>{
+ const values={demoKind:'poster',demoUnits:'1',demoCost:'2.00',demoMargin:'30'};
+ const ids=['demoKind','demoUnits','demoCost','demoMargin','demoReserve','demoSuccess','demoFailure','demoUnknown','demoReset','demoProvider','demoQuote','demoGross','demoAvailable','demoHeld','demoSpent','demoStatus','demoLedger'];
+ const elements=Object.fromEntries(ids.map(id=>[id,{value:values[id]||'',textContent:'',disabled:false,children:[],events:{},addEventListener(k,fn){this.events[k]=fn},prepend(n){this.children.unshift(n)},replaceChildren(){this.children=[]},get lastElementChild(){return {remove:()=>this.children.pop()}}}]));
+ const e=elements,click=id=>e[id].events.click(),change=(id,v)=>{e[id].value=v;e[id].events.input()};
+ const script=fs.readFileSync(require('node:path').join(__dirname,'../own-ai-planner.js'),'utf8');
+ vm.runInNewContext(script,{document:{getElementById:id=>e[id],createElement:()=>({textContent:''})}});
+ assert.equal(e.demoQuote.textContent,'₹2.86');
+ click('demoReserve');click('demoReserve');
+ assert.equal(e.demoHeld.textContent,'₹2.86');assert.equal(e.demoAvailable.textContent,'₹97.14');
+ click('demoUnknown');click('demoUnknown');click('demoReserve');
+ assert.equal(e.demoHeld.textContent,'₹2.86');assert.equal(e.demoReserve.disabled,true);
+ click('demoFailure');click('demoFailure');
+ assert.equal(e.demoAvailable.textContent,'₹100.00');assert.equal(e.demoSpent.textContent,'₹0.00');
+ change('demoKind','video');change('demoUnits','3');change('demoCost','0.01');
+ assert.equal(e.demoQuote.textContent,'₹0.05');
+ click('demoReserve');click('demoSuccess');click('demoSuccess');
+ assert.equal(e.demoSpent.textContent,'₹0.05');assert.equal(e.demoAvailable.textContent,'₹99.95');
+ change('demoCost','5000');assert.equal(e.demoReserve.disabled,true);
+ for(const [id,bad] of [['demoUnits','61'],['demoKind','__proto__'],['demoCost','0.001'],['demoMargin','76']]){
+   click('demoReset');change(id,bad);assert.equal(e.demoQuote.textContent,'—');assert.equal(e.demoReserve.disabled,true);click('demoReserve');assert.equal(e.demoHeld.textContent,'₹0.00');
+ }
+ click('demoReset');assert.equal(e.demoQuote.textContent,'₹2.86');assert.equal(e.demoAvailable.textContent,'₹100.00');assert.equal(e.demoLedger.children.length,1);
+ for(let i=0;i<35;i++){click('demoReserve');click('demoFailure')}
+ assert.equal(e.demoLedger.children.length,30,'bounded demo history');
+ console.log('PASS: local-only quote rounding, reserve, duplicate protection, unknown outcome, failure release, success charge, reset and bounded history.');
+})();
